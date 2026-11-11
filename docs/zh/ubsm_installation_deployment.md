@@ -96,7 +96,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     ubsm.lock.enable = off
     ubsm.lock.expire.time = 300
     ubsm.lock.dev.name = bonding_dev_0
-    ubsm.lock.dev.eid = 0  
+    ubsm.lock.dev.eid = 0
     # CC lock tls options
     ubsm.lock.tls.enable = on
     ubsm.lock.tls.ca.path = /path/cacert.pem
@@ -129,7 +129,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
 
     >[!NOTE] 说明
     >
-    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程，会同步启动其他节点的ubsmd进程。
+    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程，需要同步启动其他节点的ubsmd进程。
     >- 开启TLS（Transport Layer Security，传输层安全协议）认证功能操作详情可参见[开启TLS认证](ubsm_security_description.md#开启tls认证)，如果不使用该功能，将配置项 `ubsm.server.tls.enable` 设为 `off` 即可。
 
     c. 按“Esc”键，输入 **:wq!**，按“Enter”保存并退出编辑。
