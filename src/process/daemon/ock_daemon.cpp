@@ -283,6 +283,10 @@ HRESULT OckDaemon::CommonInitialize()
         std::cerr << "Failed to initialize logger or load configuration." << std::endl;
         return HFAIL;
     }
+    const auto &closSetting = ock::common::ConfConstant::MXMD_SERVER_CLOS_ENABLE;
+    const bool closEnabled = mConf->GetString(closSetting.first, closSetting.second) == "on";
+    ock::mxm::UbseMemAdapter::SetClosTopologyEnabled(closEnabled);
+    DBG_LOGINFO("CLOS topology mode is " << (closEnabled ? "enabled." : "disabled."));
     if (RegisterSignalHandler() != 0) {
         DBG_LOGERROR("Failed to register signal handler.");
         std::cerr << "Failed to RegisterSignalHandler()." << std::endl;
@@ -547,9 +551,20 @@ HRESULT OckDaemon::CheckUbseStatus()
 {
     int ret = HOK;
     size_t retryInterval = 1;
+    const auto &closSetting = ock::common::ConfConstant::MXMD_SERVER_CLOS_ENABLE;
+    const bool closEnabled = mConf->GetString(closSetting.first, closSetting.second) == "on";
     SHMRegions regionList;
+    uint32_t nodeId = UINT32_MAX;
     do {
-        ret = ock::mxm::UbseMemAdapter::LookupRegionList(regionList);
+        if (closEnabled) {
+            // Multi-provider pools can use a CLOS topology larger than a default region descriptor.
+            ret = mxm::UbseMemAdapter::Initialize();
+            if (ret == HOK) {
+                ret = mxm::UbseMemAdapter::EnsureGetLocalNodeId(nodeId);
+            }
+        } else {
+            ret = mxm::UbseMemAdapter::LookupRegionList(regionList);
+        }
         if (ret != HOK) {
             if (mStatus == ServerStatus::UNINITIALIZED || stopRequested != 0) {
                 DBG_LOGERROR("OckDaemon is stopping, stop check ubse status.");
@@ -561,9 +576,7 @@ HRESULT OckDaemon::CheckUbseStatus()
         }
     } while (ret != HOK);
 
-    uint32_t nodeId = {UINT32_MAX};
-    ret = mxm::UbseMemAdapter::EnsureGetLocalNodeId(nodeId);
-    if (ret != HOK) {
+    if (!closEnabled && mxm::UbseMemAdapter::EnsureGetLocalNodeId(nodeId) != HOK) {
         DBG_LOGWARN("Failed to get local node id.");
     }
     DBG_LOGINFO("UBS Engine is ready.");

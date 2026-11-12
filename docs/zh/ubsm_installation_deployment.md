@@ -123,6 +123,8 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     ubsm.hcom.max.connect.num = 128
     # enable or disable memory lease cache, (on, off)
     ubsm.server.lease.cache.enable = off
+    # use the node list as one all-to-all region for CLOS networking, (on, off)
+    ubsm.server.clos.enable = on
     # enable performance statistics, (on off)
     ubsm.performance.statistics.enable = off
     ```

@@ -24,10 +24,14 @@ using namespace ock::ubsm;
 namespace UT {
 class UbseMemAdapterDlTest : public ::testing::Test {
 protected:
-    void SetUp() override {}
+    void SetUp() override
+    {
+        UbseMemAdapter::SetClosTopologyEnabled(false);
+    }
 
     void TearDown() override
     {
+        UbseMemAdapter::SetClosTopologyEnabled(true);
         GlobalMockObject::verify();
     }
 };
@@ -72,6 +76,23 @@ TEST_F(UbseMemAdapterDlTest, UbseMemAdapter_LookupRegionListSuccess)
     EXPECT_EQ(ret, 0);
     EXPECT_NE(regions.num, 0);
     UbseMemAdapter::Destroy();
+}
+
+TEST_F(UbseMemAdapterDlTest, UbseMemAdapter_LookupClosRegionListSuccess)
+{
+    UbseMemAdapter::SetClosTopologyEnabled(true);
+    SHMRegions regions{};
+    auto ret = UbseMemAdapter::LookupRegionList(regions);
+    UbseMemAdapter::Destroy();
+    EXPECT_EQ(ret, 0);
+    ASSERT_EQ(regions.num, 1);
+    EXPECT_EQ(regions.region[0].type, ALL2ALL_SHARE);
+    EXPECT_EQ(regions.region[0].perfLevel, PerfLevel::L0);
+    EXPECT_EQ(regions.region[0].num, 2);
+    EXPECT_STREQ(regions.region[0].nodeId[0], "1");
+    EXPECT_STREQ(regions.region[0].hostName[0], "node1");
+    EXPECT_STREQ(regions.region[0].nodeId[1], "2");
+    EXPECT_STREQ(regions.region[0].hostName[1], "node2");
 }
 
 TEST_F(UbseMemAdapterDlTest, UbseMemAdapter_NumaLeaseMalloc)

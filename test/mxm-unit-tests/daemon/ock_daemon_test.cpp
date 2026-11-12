@@ -8,6 +8,7 @@
 #include "daemon_test_common.h"
 #include "mxm_rpc_server_interface.h"
 #include "ubs_certify_handler.h"
+#include "ubse_mem_adapter.h"
 
 #define private public
 #include "ock_daemon.h"
@@ -98,6 +99,17 @@ protected:
         mockcpp::GlobalMockObject::reset();
     }
 };
+
+TEST_F(OckDaemonTest, DefaultClosReadinessDoesNotRequireADefaultRegion)
+{
+    ock::daemon::OckDaemon daemon;
+    daemon.mConf = new ock::common::Configuration();
+    ASSERT_EQ(daemon.mConf->GetString(ock::common::ConfConstant::MXMD_SERVER_CLOS_ENABLE.first), "on");
+    MOCKER(ock::mxm::UbseMemAdapter::Initialize).expects(once()).will(returnValue(static_cast<int>(HOK)));
+    MOCKER(ock::mxm::UbseMemAdapter::EnsureGetLocalNodeId).expects(once()).will(returnValue(static_cast<int>(HOK)));
+    MOCKER(ock::mxm::UbseMemAdapter::LookupRegionList).expects(never());
+    EXPECT_EQ(daemon.CheckUbseStatus(), HOK);
+}
 
 TEST_F(OckDaemonTest, TestCheckParamInvalidHeader)
 {

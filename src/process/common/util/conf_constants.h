@@ -58,6 +58,7 @@ const auto UBSMD_SERVER_TLS_KEY_PATH = std::make_pair("ubsm.server.tls.key.path"
 const auto UBSMD_SERVER_TLS_KEYPASS_PATH = std::make_pair("ubsm.server.tls.keypass.path", "/path/keypass.txt");
 
 const auto MXMD_SERVER_LEASE_CACHE_ENABLE = std::make_pair("ubsm.server.lease.cache.enable", "on");
+const auto MXMD_SERVER_CLOS_ENABLE = std::make_pair("ubsm.server.clos.enable", "on");
 
 constexpr int MIN_LOG_FILE_SIZE = 2;   // MB
 constexpr int MAX_LOG_FILE_SIZE = 100; // MB

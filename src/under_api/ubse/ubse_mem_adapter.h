@@ -13,6 +13,7 @@
 #define UBSE_MEM_ADAPTER_H
 
 #include <sys/types.h>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -237,6 +238,7 @@ public:
     static int GetLocalNodeId(uint32_t &nid);
     static int EnsureGetLocalNodeId(uint32_t &nid);
     static uint64_t GenerateCreateSeqNo(uint32_t slotId);
+    static void SetClosTopologyEnabled(bool enabled);
 
     static int CreateMultiNodeShmPool(const MultiNodeShmCreateParam &param);
     // Querying only validates the member layout; callers check operation-specific permissions separately.
@@ -250,6 +252,7 @@ private:
     static void ResetLibUbseDl();
     static int32_t PopulateHostNameMap(SHMRegions &regions);
     static int32_t InitializeRegionList(SHMRegions &regions);
+    static int32_t InitializeClosRegionList(SHMRegions &regions);
     static uint32_t GetSocketIdWithNumaNode(int numaNode, uint32_t *socketId);
     static int ShmCreateWithAffinity(const CreateShmParam &param, const ubs_mem_nodes_t &region,
                                      const uint64_t ubseFlags, const uint8_t *usrInfo, uint64_t createSeqNo);
@@ -297,6 +300,7 @@ private:
     static bool initialized_;
     static std::unordered_map<std::string, uint32_t> hostnameMapping_;
     static std::atomic<uint32_t> nodeId_;
+    static std::atomic<bool> closTopologyEnabled_;
     static uint64_t ubFeature_;
     static bool ubFeatureLoaded_;
     static bool ubFeatureValid_;

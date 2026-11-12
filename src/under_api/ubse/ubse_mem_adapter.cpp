@@ -99,6 +99,7 @@ bool DecodeHexByte(const std::string &value, size_t offset, uint8_t &result)
 bool UbseMemAdapter::initialized_{false};
 std::mutex UbseMemAdapter::gMutex;
 std::atomic<uint32_t> UbseMemAdapter::nodeId_{UINT32_MAX};
+std::atomic<bool> UbseMemAdapter::closTopologyEnabled_{true};
 uint64_t UbseMemAdapter::ubFeature_{0};
 bool UbseMemAdapter::ubFeatureLoaded_{false};
 bool UbseMemAdapter::ubFeatureValid_{false};
@@ -770,6 +771,59 @@ uint32_t FillRegionDesc(SHMRegionDesc &regionDesc, std::set<uint32_t> &intersect
     return MXM_OK;
 }
 
+void UbseMemAdapter::SetClosTopologyEnabled(bool enabled)
+{
+    closTopologyEnabled_.store(enabled);
+}
+
+int32_t UbseMemAdapter::InitializeClosRegionList(SHMRegions &regions)
+{
+    if (pUbseNodeList == nullptr) {
+        DBG_LOGERROR("Ubsm is not initialized.");
+        return MXM_ERR_UBSE_INNER;
+    }
+
+    ubs_topo_node_t *nodeList = nullptr;
+    uint32_t nodeCnt = 0;
+    auto ret = pUbseNodeList(&nodeList, &nodeCnt);
+    const std::unique_ptr<ubs_topo_node_t, decltype(&free)> nodes(nodeList, free);
+    if (ret != UBS_SUCCESS) {
+        DBG_LOGERROR("pUbseNodeList failed in CLOS mode, ret=" << ret);
+        return MXM_ERR_UBSE_INNER;
+    }
+    if (nodeList == nullptr || nodeCnt < MIN_NODE_NUM || nodeCnt > MEM_TOPOLOGY_MAX_HOSTS) {
+        DBG_LOGERROR("Invalid CLOS node list, node cnt=" << nodeCnt << ", valid range=[" << MIN_NODE_NUM << ", "
+                                                         << MEM_TOPOLOGY_MAX_HOSTS << "]");
+        return MXM_ERR_REGION_PARAM_INVALID;
+    }
+
+    SHMRegionDesc regionDesc{};
+    regionDesc.type = ALL2ALL_SHARE;
+    regionDesc.perfLevel = PerfLevel::L0;
+    regionDesc.num = static_cast<int>(nodeCnt);
+    for (uint32_t i = 0; i < nodeCnt; ++i) {
+        ret = strcpy_s(regionDesc.nodeId[i], MEM_MAX_ID_LENGTH, std::to_string(nodeList[i].slot_id).c_str());
+        if (ret != EOK) {
+            DBG_LOGERROR("Failed to copy CLOS node id, index=" << i << ", ret=" << ret);
+            return MXM_ERR_MEMORY;
+        }
+        const auto hostNameLen = strnlen(nodeList[i].host_name, MAX_HOST_NAME_DESC_LENGTH);
+        if (hostNameLen == 0 || hostNameLen >= MAX_HOST_NAME_DESC_LENGTH) {
+            DBG_LOGERROR("Invalid CLOS host name, index=" << i << ", length=" << hostNameLen);
+            return MXM_ERR_REGION_PARAM_INVALID;
+        }
+        ret = strcpy_s(regionDesc.hostName[i], MAX_HOST_NAME_DESC_LENGTH, nodeList[i].host_name);
+        if (ret != EOK) {
+            DBG_LOGERROR("Failed to copy CLOS host name, index=" << i << ", ret=" << ret);
+            return MXM_ERR_MEMORY;
+        }
+    }
+
+    regions.num = 1;
+    regions.region[0] = regionDesc;
+    return MXM_OK;
+}
+
 int32_t UbseMemAdapter::PopulateHostNameMap(SHMRegions &regions)
 {
     if (pUbseNodeList == nullptr) {
@@ -1032,18 +1086,21 @@ int32_t UbseMemAdapter::LookupRegionList(SHMRegions &regions)
     }
 
     SHMRegions staticRegions{};
+    const bool closEnabled = closTopologyEnabled_.load();
     // 初始化拓扑信息
-    ret = InitializeRegionList(staticRegions);
+    ret = closEnabled ? InitializeClosRegionList(staticRegions) : InitializeRegionList(staticRegions);
     if (ret != UBSM_OK) {
         DBG_LOGERROR("Failed to initialize regionList, ret=" << ret);
         return ret;
     }
 
-    // 获取节点列表并填充主机名映射
-    ret = PopulateHostNameMap(staticRegions);
-    if (ret != UBSM_OK) {
-        DBG_LOGERROR("Failed to populate host name map, ret=" << ret);
-        return ret;
+    if (!closEnabled) {
+        // 获取节点列表并填充主机名映射
+        ret = PopulateHostNameMap(staticRegions);
+        if (ret != UBSM_OK) {
+            DBG_LOGERROR("Failed to populate host name map, ret=" << ret);
+            return ret;
+        }
     }
 
     ret = CheckAndCopyRegionStatus(staticRegions, regions);

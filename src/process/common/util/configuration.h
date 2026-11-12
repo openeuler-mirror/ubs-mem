@@ -182,6 +182,7 @@ private:
         AddStrConf(UBSMD_SERVER_TLS_KEY_PATH, VNoCheck::Create(), 0);
         AddStrConf(UBSMD_SERVER_TLS_KEYPASS_PATH, VNoCheck::Create(), 0);
         AddStrConf(MXMD_SERVER_LEASE_CACHE_ENABLE, VStrEnum::Create(MXMD_SERVER_LEASE_CACHE_ENABLE.first, "on||off"));
+        AddStrConf(MXMD_SERVER_CLOS_ENABLE, VStrEnum::Create(MXMD_SERVER_CLOS_ENABLE.first, "on||off"));
     }
 
 private:
