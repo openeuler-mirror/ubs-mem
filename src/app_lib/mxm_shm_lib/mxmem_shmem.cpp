@@ -513,16 +513,17 @@ SHMEM_API int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, c
     return GetErrCode(ret);
 }
 
-SHMEM_API int ubsmem_shmem_reserve_gva(size_t length, void **local_ptr)
+SHMEM_API int ubsmem_shmem_reserve_gva(void *addr, size_t length, void **local_ptr)
 {
-    constexpr uintptr_t gvaBase = 0x200000000000ULL;
-    if (local_ptr == nullptr || length == 0 || length % PAGE_SIZE != 0 ||
-        length > std::numeric_limits<uintptr_t>::max() - gvaBase) {
-        DBG_LOGERROR("Invalid GVA reservation parameters, length=" << length);
+    constexpr uintptr_t DEFAULT_GVA_BASE = 0x200000000000ULL;
+    const auto baseValue = addr == nullptr ? DEFAULT_GVA_BASE : reinterpret_cast<uintptr_t>(addr);
+    if (local_ptr == nullptr || length == 0 || length % PAGE_SIZE != 0 || baseValue % PAGE_SIZE != 0 ||
+        length > std::numeric_limits<uintptr_t>::max() - baseValue) {
+        DBG_LOGERROR("Invalid GVA reservation parameters, address=" << addr << ", length=" << length);
         return UBSM_ERR_PARAM_INVALID;
     }
 
-    auto *base = reinterpret_cast<void *>(gvaBase);
+    auto *base = reinterpret_cast<void *>(baseValue);
     auto *address = ock::ubsm::SystemAdapter::MemoryMap(base, length, PROT_NONE,
                                                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     if (address == MAP_FAILED) {

@@ -706,8 +706,8 @@ int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, const char 
 
 **接口功能**
 
-在当前进程中，从固定地址`0x200000000000`起预留一段不可访问的虚拟地址空间。参与统一编址的进程分别调用本接口，
-并使用相同的地址偏移映射共享内存。该接口无需初始化SDK。
+在当前进程中，从调用方指定的地址起预留一段不可访问的虚拟地址空间。未指定地址时使用`0x200000000000`。
+参与统一编址的进程分别调用本接口，使用相同的起始地址和偏移映射共享内存。该接口无需初始化SDK。
 
 调用方可使用`MAP_FIXED`将共享内存映射到本进程已预留的范围内。共享内存映射通过`ubsmem_shmem_unmap`释放，
 未使用的预留范围通过`munmap`释放。映射失败回滚或解除映射可能释放对应的地址范围，后续复用时需重新确认地址可用。
@@ -715,13 +715,14 @@ int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, const char 
 **接口格式**
 
 ```C++
-int ubsmem_shmem_reserve_gva(size_t length, void **local_ptr);
+int ubsmem_shmem_reserve_gva(void *addr, size_t length, void **local_ptr);
 ```
 
 **参数说明**
 
 |参数名|数据类型|参数类型|描述|
 |--|--|--|--|
+|addr|void *|入参|预留起始地址，必须按系统页大小对齐。传入NULL时使用`0x200000000000`。|
 |length|size_t|入参|预留长度，单位为字节，必须大于0且为系统页大小的整数倍。|
 |local_ptr|void **|出参|接收预留起始地址。仅在成功时写入。|
 

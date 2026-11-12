@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <sys/mman.h>
 #include <cerrno>
+#include <limits>
 #include <mockcpp/mockcpp.hpp>
 #include <stdexcept>
 #include "securec.h"
@@ -464,8 +465,32 @@ TEST_F(UbsmemShmemReserveGvaTest, ReservesAtFixedBaseWithoutReplacingMappings)
               eq(static_cast<off_t>(0)))
         .will(returnValue(base));
     void *address = nullptr;
-    EXPECT_EQ(ubsmem_shmem_reserve_gva(PAGE_SIZE, &address), UBSM_OK);
+    EXPECT_EQ(ubsmem_shmem_reserve_gva(nullptr, PAGE_SIZE, &address), UBSM_OK);
     EXPECT_EQ(address, base);
+}
+
+TEST_F(UbsmemShmemReserveGvaTest, ReservesAtCallerAddress)
+{
+    auto *base = reinterpret_cast<void *>(0x210000000000ULL);
+    MOCKER(SystemAdapter::MemoryMap)
+        .expects(once())
+        .with(eq(base), eq(PAGE_SIZE), eq(PROT_NONE), eq(MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE), eq(-1),
+              eq(static_cast<off_t>(0)))
+        .will(returnValue(base));
+    void *address = nullptr;
+    EXPECT_EQ(ubsmem_shmem_reserve_gva(base, PAGE_SIZE, &address), UBSM_OK);
+    EXPECT_EQ(address, base);
+}
+
+TEST_F(UbsmemShmemReserveGvaTest, RejectsUnalignedOrOverflowingAddress)
+{
+    MOCKER(SystemAdapter::MemoryMap).expects(never());
+    auto *unaligned = reinterpret_cast<void *>(0x210000000001ULL);
+    auto *lastPage = reinterpret_cast<void *>(std::numeric_limits<uintptr_t>::max() - (PAGE_SIZE - 1));
+    void *address = nullptr;
+    EXPECT_EQ(ubsmem_shmem_reserve_gva(unaligned, PAGE_SIZE, &address), UBSM_ERR_PARAM_INVALID);
+    EXPECT_EQ(ubsmem_shmem_reserve_gva(lastPage, PAGE_SIZE, &address), UBSM_ERR_PARAM_INVALID);
+    EXPECT_EQ(address, nullptr);
 }
 
 static void *RejectOccupiedGva(void *, size_t, int, int, int, off_t)
@@ -479,7 +504,7 @@ TEST_F(UbsmemShmemReserveGvaTest, ReportsAnOccupiedRange)
     MOCKER(SystemAdapter::MemoryMap).expects(once()).will(invoke(RejectOccupiedGva));
     MOCKER(SystemAdapter::MemoryUnMap).expects(never());
     void *address = nullptr;
-    EXPECT_EQ(ubsmem_shmem_reserve_gva(PAGE_SIZE, &address), UBSM_ERR_ALREADY_EXIST);
+    EXPECT_EQ(ubsmem_shmem_reserve_gva(nullptr, PAGE_SIZE, &address), UBSM_ERR_ALREADY_EXIST);
     EXPECT_EQ(address, nullptr);
 }
 
@@ -489,7 +514,7 @@ TEST_F(UbsmemShmemReserveGvaTest, RejectsUnexpectedAddressAndReleasesIt)
     MOCKER(SystemAdapter::MemoryMap).expects(once()).will(returnValue(unexpected));
     MOCKER(SystemAdapter::MemoryUnMap).expects(once()).with(eq(unexpected), eq(PAGE_SIZE)).will(returnValue(0));
     void *address = nullptr;
-    EXPECT_EQ(ubsmem_shmem_reserve_gva(PAGE_SIZE, &address), UBSM_ERR_NOT_SUPPORTED);
+    EXPECT_EQ(ubsmem_shmem_reserve_gva(nullptr, PAGE_SIZE, &address), UBSM_ERR_NOT_SUPPORTED);
     EXPECT_EQ(address, nullptr);
 }
 
