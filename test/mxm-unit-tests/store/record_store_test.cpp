@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <mockcpp/mockcpp.hpp>
 #include "rack_mem_constants.h"
+#include "region_repository.h"
+#include "ubse_mem_adapter.h"
 
 namespace UT {
 using namespace ock::ubsm;
@@ -145,6 +147,16 @@ TEST_F(RecordStoreTest, TestDelRegionRecord_FailWhenRegionNotExist)
 {
     auto ret = RecordStore::GetInstance().DelRegionRecord(TEST_REGION_NAME);
     EXPECT_EQ(ret, -1);
+}
+
+TEST_F(RecordStoreTest, TestRecoverEmptyRegionRecordsWithoutTopologyLookup)
+{
+    ASSERT_TRUE(RecordStore::GetInstance().ListRegionRecord().empty());
+    MOCKER(ock::mxm::UbseMemAdapter::LookupRegionList).expects(never());
+    std::vector<ock::share::service::RegionInfo> regions;
+    EXPECT_TRUE(ock::share::service::RegionRepository::GetInstance().Recovery(regions));
+    EXPECT_TRUE(regions.empty());
+    GlobalMockObject::verify();
 }
 
 // ListRegionRecord

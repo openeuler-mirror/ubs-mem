@@ -1090,7 +1090,7 @@ int32_t UbseMemAdapter::LookupRegionList(SHMRegions &regions)
     // 初始化拓扑信息
     ret = closEnabled ? InitializeClosRegionList(staticRegions) : InitializeRegionList(staticRegions);
     if (ret != UBSM_OK) {
-        DBG_LOGERROR("Failed to initialize regionList, ret=" << ret);
+        DBG_LOGERROR("Failed to initialize region list, closEnabled=" << closEnabled << ", ret=" << ret);
         return ret;
     }
 
