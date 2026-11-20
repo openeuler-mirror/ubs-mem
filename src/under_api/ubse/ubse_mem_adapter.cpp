@@ -1521,7 +1521,9 @@ int UbseMemAdapter::CreateMultiNodeShmOnNode(const MultiNodeShmCreateParam &para
                                              uint64_t size, uint32_t nodeId, uint64_t &seqNo)
 {
     ubse_user_info_t ubsUserInfo{};
-    auto ret = FillUserInfo(param.appContext, param.flags | UBSM_INNER_FLAG_MULTINODE, param.mode, ubsUserInfo, seqNo);
+    const auto memberFlag = name == param.name ? UBSM_INNER_FLAG_MULTINODE_BASE : UBSM_INNER_FLAG_MULTINODE_CHILD;
+    const auto flags = (param.flags & ~UBSM_INNER_FLAG_MULTINODE_ROLE_MASK) | UBSM_INNER_FLAG_MULTINODE | memberFlag;
+    auto ret = FillUserInfo(param.appContext, flags, param.mode, ubsUserInfo, seqNo);
     if (ret != HOK) {
         DBG_LOGERROR("Preparing shared memory owner metadata failed, name=" << name << ", ret=" << ret);
         return ret;
@@ -1890,6 +1892,10 @@ int UbseMemAdapter::DeleteMultiNodeShmPool(const std::string &name, const ubsm::
     if (ret != MXM_OK) {
         DBG_LOGERROR("Discovering multi-node shared memory pool members failed, name=" << name << ", ret=" << ret);
         return ret;
+    }
+    if (members.front().name == name && (members.front().userInfo.flag & UBSM_INNER_FLAG_MULTINODE_CHILD) != 0) {
+        DBG_LOGERROR("Cannot delete a multi-node shared memory child member directly, name=" << name);
+        return MXM_ERR_PARAM_INVALID;
     }
     ret = ValidateMultiNodeShmDeleteOwnership(name, members, appContext);
     if (ret != MXM_OK) {
