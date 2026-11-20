@@ -146,7 +146,7 @@ uint32_t RackMemShmMmapParameterCheck(void *start, size_t mapSize, int prot, int
     if (ShmMetaDataMgr::GetInstance().GetAddr(name) != nullptr) {
         // 同一个name只能map一次
         DBG_LOGERROR("shared memory name is repeated, name=" << name);
-        return MXM_ERR_PARAM_INVALID;
+        return MXM_ERR_SHM_ALREADY_EXIST;
     }
     if (mapSize == 0) {
         DBG_LOGERROR("Size is zero, name=" << name);
@@ -354,8 +354,8 @@ int RackMemShm::UbsMemShmMmap(void *start, size_t mapSize, int prot, int flags, 
 
     uint32_t ret = RackMemShmMmapParameterCheck(start, mapSize, prot, flags, name, off);
     if (BresultFail(ret)) {
-        DBG_LOGERROR("Param invalid, name=" << name);
-        return MXM_ERR_PARAM_INVALID;
+        DBG_LOGERROR("Mmap parameter check failed, name=" << name << ", ret=" << ret);
+        return ret;
     }
     std::vector<uint64_t> memIds{};
     size_t returnShmSize{0};
