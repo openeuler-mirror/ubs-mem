@@ -466,6 +466,79 @@ static uint32_t ReturnPoolMapping(const std::string &, uint64_t, int, MultiNodeS
     return MXM_OK;
 }
 
+TEST_F(RackMemShmTest, TestRepeatedMultiProviderMapReturnsAlreadyExistForBothLayouts)
+{
+    constexpr size_t size = 16UL * 1024 * 1024;
+    constexpr size_t chunk = 4UL * 1024 * 1024;
+    auto address = reinterpret_cast<void *>(0x50000000);
+    const std::string name = "duplicate_pool";
+    auto &manager = ShmMetaDataMgr::GetInstance();
+    const auto mapPool = [&](bool interleaved, void **result) {
+        return interleaved ? ubsmem_shmem_map_interleaved(address, size, PROT_READ, MAP_SHARED | MAP_FIXED,
+                                                          name.c_str(), chunk, result) :
+                             ubsmem_shmem_map_with_multi_provider(address, size, PROT_READ, MAP_SHARED | MAP_FIXED,
+                                                                  name.c_str(), 0, result);
+    };
+    for (const bool firstInterleaved : {false, true}) {
+        for (const bool secondInterleaved : {false, true}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "firstInterleaved=" << firstInterleaved << ", secondInterleaved=" << secondInterleaved);
+            MockInterleavedMapping(3, firstInterleaved ? 4 : 3);
+            MOCKER(SystemAdapter::MemoryMap).expects(once()).will(returnValue(address));
+            MOCKER(SystemAdapter::MemoryUnMap).expects(never());
+            MOCKER(ShmIpcCommand::IpcCallShmMapMultiNodePool).expects(once()).will(invoke(ReturnPoolMapping));
+            MOCKER(ShmIpcCommand::IpcCallShmUnmapMultiNodePool).expects(never());
+
+            void *result = nullptr;
+            EXPECT_EQ(mapPool(firstInterleaved, &result), UBSM_OK);
+            EXPECT_EQ(result, address);
+            EXPECT_EQ(mapPool(secondInterleaved, &result), UBSM_ERR_ALREADY_EXIST);
+            EXPECT_EQ(result, address);
+            ShmAppMetaData metadata;
+            EXPECT_EQ(manager.GetShmMetaFromName(name, metadata), MXM_OK);
+            EXPECT_EQ(metadata.addr, address);
+            EXPECT_EQ(metadata.mapSize, size);
+            EXPECT_EQ(metadata.interleaveSize, firstInterleaved ? chunk : 0);
+            EXPECT_EQ(manager.RemoveMetaData(address, name), MXM_OK);
+            GlobalMockObject::verify();
+            GlobalMockObject::reset();
+        }
+    }
+}
+
+TEST_F(RackMemShmTest, TestRepeatedShmemMapReturnsAlreadyExist)
+{
+    constexpr size_t size = 4UL * 1024 * 1024;
+    constexpr uint64_t createFlags = 0;
+    constexpr int oflag = O_RDONLY;
+    const std::vector<uint64_t> mappedIds{11};
+    const std::string name = "duplicate_single";
+    auto address = reinterpret_cast<void *>(0x50000000);
+    MockInterleavedMapping(1, 1);
+    MOCKER(SystemAdapter::MemoryMap).expects(once()).will(returnValue(address));
+    MOCKER(SystemAdapter::MemoryUnMap).expects(never());
+    MOCKER(ShmIpcCommand::IpcCallShmMap)
+        .expects(once())
+        .with(eq(name), eq(size), outBound(mappedIds), outBound(size), outBound(size), outBound(createFlags),
+              outBound(oflag), any(), eq(PROT_READ))
+        .will(returnValue(static_cast<uint32_t>(MXM_OK)));
+    MOCKER(ShmIpcCommand::IpcCallShmUnMap).expects(never());
+
+    void *result = nullptr;
+    EXPECT_EQ(ubsmem_shmem_map(nullptr, size, PROT_READ, MAP_SHARED, name.c_str(), 0, &result), UBSM_OK);
+    EXPECT_EQ(result, address);
+    EXPECT_EQ(ubsmem_shmem_map(nullptr, size, PROT_READ, MAP_SHARED, name.c_str(), 0, &result), UBSM_ERR_ALREADY_EXIST);
+    EXPECT_EQ(result, address);
+    auto &manager = ShmMetaDataMgr::GetInstance();
+    ShmAppMetaData metadata;
+    EXPECT_EQ(manager.GetShmMetaFromName(name, metadata), MXM_OK);
+    EXPECT_EQ(metadata.addr, address);
+    EXPECT_EQ(metadata.mapSize, size);
+    EXPECT_EQ(metadata.memIds, mappedIds);
+    EXPECT_EQ(manager.RemoveMetaData(address, name), MXM_OK);
+    GlobalMockObject::verify();
+}
+
 static std::promise<void> *publicationEntered{};
 static std::shared_future<void> publicationRelease;
 
@@ -1428,7 +1501,7 @@ TEST_F(RackMemShmTest, TestParameterCheckNameAlreadyMapped)
         .will(returnValue(validAddr));
 
     uint32_t result = RackMemShmMmapParameterCheck(nullptr, validSize, PROT_READ, MAP_SHARED, validName, 0);
-    EXPECT_EQ(result, MXM_ERR_PARAM_INVALID);
+    EXPECT_EQ(result, MXM_ERR_SHM_ALREADY_EXIST);
 }
 
 TEST_F(RackMemShmTest, TestParameterCheckZeroSize)
