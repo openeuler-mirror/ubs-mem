@@ -573,6 +573,73 @@ TEST_F(UbseMemAdapterDlTest, UbseMemAdapter_DeleteMultiNodeShmPoolSuccess)
     UbseMemAdapter::Destroy();
 }
 
+TEST_F(UbseMemAdapterDlTest, MultiNodeCreateMarksRolesAndRejectsChildDeletion)
+{
+    MultiNodeShmCreateParam param{};
+    param.name = "pool0404";
+    param.size = 8UL * 1024 * 1024;
+    param.mode = TEST_SHM_MODE;
+    param.hostNames = {"node1", "node2"};
+    param.appContext = AppContext{100, 200, 300};
+    for (const uint64_t flags : {UBSM_FLAG_CACHE, UBSM_INNER_FLAG_MULTINODE_BASE | UBSM_INNER_FLAG_MULTINODE_CHILD}) {
+        param.flags = flags;
+        ASSERT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_OK);
+        std::vector<MultiNodeShmMember> members;
+        ASSERT_EQ(UbseMemAdapter::GetMultiNodeShmMembers(param.name, members, true), MXM_OK);
+        ASSERT_EQ(members.size(), 2);
+        EXPECT_EQ(members[0].userInfo.flag,
+                  UBSM_FLAG_CACHE | UBSM_INNER_FLAG_MULTINODE | UBSM_INNER_FLAG_MULTINODE_BASE);
+        EXPECT_EQ(members[1].userInfo.flag,
+                  UBSM_FLAG_CACHE | UBSM_INNER_FLAG_MULTINODE | UBSM_INNER_FLAG_MULTINODE_CHILD);
+
+        const auto childName = param.name + "0101";
+        MOCKER(UbseMemAdapter::ShmDelete).expects(never());
+        EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool(childName, param.appContext), MXM_ERR_PARAM_INVALID);
+        GlobalMockObject::verify();
+        GlobalMockObject::reset();
+        ASSERT_EQ(UbseMemAdapter::GetMultiNodeShmMembers(param.name, members, true), MXM_OK);
+        EXPECT_EQ(members.size(), 2);
+        EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool(param.name, param.appContext), MXM_OK);
+        ubse_user_info_t userInfo{};
+        EXPECT_EQ(UbseMemAdapter::ShmGetUserData(param.name, userInfo), MXM_ERR_SHM_NOT_EXIST);
+        EXPECT_EQ(UbseMemAdapter::ShmGetUserData(childName, userInfo), MXM_ERR_SHM_NOT_EXIST);
+    }
+    UbseMemAdapter::Destroy();
+}
+
+TEST_F(UbseMemAdapterDlTest, MultiNodeDeleteRejectsPool0404ChildWithoutDeletingAnyMembers)
+{
+    CreateShmParam param{};
+    param.size = TEST_SHM_SIZE;
+    param.mode = TEST_SHM_MODE;
+    param.appContext = AppContext{100, 200, 300};
+    SHMRegions regions{};
+    ASSERT_EQ(UbseMemAdapter::LookupRegionList(regions), MXM_OK);
+    param.desc = regions.region[0];
+    const std::vector<std::string> names{"pool", "pool0401", "pool0402", "pool0403", "pool0404"};
+    for (const auto &name : names) {
+        param.name = name;
+        param.flag = UBSM_FLAG_CACHE | UBSM_INNER_FLAG_MULTINODE |
+                     (name == "pool" ? UBSM_INNER_FLAG_MULTINODE_BASE : UBSM_INNER_FLAG_MULTINODE_CHILD);
+        ASSERT_EQ(UbseMemAdapter::ShmCreate(param), MXM_OK);
+    }
+    MOCKER(UbseMemAdapter::ShmDelete).expects(never());
+    for (size_t index = 1; index < names.size(); ++index) {
+        EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool(names[index], param.appContext), MXM_ERR_PARAM_INVALID);
+    }
+    GlobalMockObject::verify();
+    GlobalMockObject::reset();
+    std::vector<std::string> remaining;
+    ASSERT_EQ(UbseMemAdapter::GetMultiNodeShmNames("pool", remaining, true), MXM_OK);
+    EXPECT_EQ(remaining, names);
+    EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool("pool", param.appContext), MXM_OK);
+    ubse_user_info_t userInfo{};
+    for (const auto &name : names) {
+        EXPECT_EQ(UbseMemAdapter::ShmGetUserData(name, userInfo), MXM_ERR_SHM_NOT_EXIST);
+    }
+    UbseMemAdapter::Destroy();
+}
+
 TEST_F(UbseMemAdapterDlTest, RejectsNamesExceeding64ByteCapacity)
 {
     CreateShmParam param{};
@@ -626,7 +693,7 @@ TEST_F(UbseMemAdapterDlTest, UbseMemAdapter_IncompleteMultiNodePool)
     CreateShmParam param{};
     param.size = TEST_SHM_SIZE;
     param.appContext = AppContext{100, 200, 300};
-    param.flag = UBSM_FLAG_CACHE | UBSM_INNER_FLAG_MULTINODE;
+    param.flag = UBSM_FLAG_CACHE | UBSM_INNER_FLAG_MULTINODE | UBSM_INNER_FLAG_MULTINODE_BASE;
     param.mode = TEST_SHM_MODE;
     SHMRegions regions;
     ASSERT_EQ(UbseMemAdapter::LookupRegionList(regions), MXM_OK);
@@ -640,9 +707,11 @@ TEST_F(UbseMemAdapterDlTest, UbseMemAdapter_IncompleteMultiNodePool)
     EXPECT_EQ(names, (std::vector<std::string>{param.name}));
     EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool(param.name, param.appContext), MXM_OK);
     param.name = "multi_incomplete0202";
+    param.flag = UBSM_FLAG_CACHE | UBSM_INNER_FLAG_MULTINODE | UBSM_INNER_FLAG_MULTINODE_CHILD;
     ASSERT_EQ(UbseMemAdapter::ShmCreate(param), MXM_OK);
     names.clear();
     EXPECT_EQ(UbseMemAdapter::GetMultiNodeShmNames("multi_incomplete", names, true), MXM_ERR_SHM_POOL_INCOMPLETE);
+    EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool(param.name, param.appContext), MXM_ERR_PARAM_INVALID);
     EXPECT_EQ(UbseMemAdapter::DeleteMultiNodeShmPool("multi_incomplete", param.appContext), MXM_OK);
     UbseMemAdapter::Destroy();
 }

@@ -1842,7 +1842,8 @@ int ValidateMultiNodeMapMembers(const MultiNodeShmMapRequest &request,
         }
         if (member.size == 0 || member.size > std::numeric_limits<size_t>::max() ||
             member.size > UINT64_MAX - totalSize || (member.userInfo.flag & UBSM_INNER_FLAG_MULTINODE) == 0 ||
-            member.userInfo.flag != members.front().userInfo.flag) {
+            (member.userInfo.flag & ~UBSM_INNER_FLAG_MULTINODE_ROLE_MASK) !=
+                (members.front().userInfo.flag & ~UBSM_INNER_FLAG_MULTINODE_ROLE_MASK)) {
             DBG_LOGERROR("Invalid multi-node shared memory member metadata, name="
                          << member.name << ", size=" << member.size << ", flag=" << member.userInfo.flag);
             return MXM_ERR_SHM_POOL_LAYOUT_CONFLICT;
@@ -1862,7 +1863,8 @@ int MapMultiNodeMembers(const MultiNodeShmMapRequest &request, const std::vector
                         const MultiNodeMemberMapper &mapMember)
 {
     std::vector<std::string> mapped;
-    response.flag_ = members.front().userInfo.flag;
+    // Member roles belong to daemon metadata, not to the SDK mapping flags.
+    response.flag_ = members.front().userInfo.flag & ~UBSM_INNER_FLAG_MULTINODE_ROLE_MASK;
     for (size_t index = 0; index < members.size(); ++index) {
         const auto &member = members[index];
         mxm::AttachShmResult result{};
@@ -1871,7 +1873,8 @@ int MapMultiNodeMembers(const MultiNodeShmMapRequest &request, const std::vector
             mapped.emplace_back(member.name);
             if (result.shmSize != member.size || result.unitSize == 0 || result.memIds.empty() ||
                 (result.flag & UBSM_INNER_FLAG_MULTINODE) == 0 ||
-                (result.flag & ~UBSM_FLAG_ONLY_IMPORT_NONCACHE) != (response.flag_ & ~UBSM_FLAG_ONLY_IMPORT_NONCACHE) ||
+                (result.flag & ~UBSM_FLAG_ONLY_IMPORT_NONCACHE) !=
+                    (member.userInfo.flag & ~UBSM_FLAG_ONLY_IMPORT_NONCACHE) ||
                 (index != 0 && (result.unitSize != response.unitSize_ || result.oflag != response.oflag_))) {
                 ret = MXM_ERR_SHM_POOL_LAYOUT_CONFLICT;
                 DBG_LOGERROR("Inconsistent multi-node mapping metadata, name="
@@ -1891,7 +1894,7 @@ int MapMultiNodeMembers(const MultiNodeShmMapRequest &request, const std::vector
         }
         response.memIds_.emplace_back(std::move(result.memIds));
         response.groupSizes_.emplace_back(member.size);
-        response.groupFlags_.emplace_back(result.flag);
+        response.groupFlags_.emplace_back(result.flag & ~UBSM_INNER_FLAG_MULTINODE_ROLE_MASK);
         response.createdSize_ += member.size;
         response.unitSize_ = result.unitSize;
         response.oflag_ = result.oflag;

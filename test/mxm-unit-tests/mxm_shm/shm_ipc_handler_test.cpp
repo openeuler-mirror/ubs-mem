@@ -54,6 +54,8 @@ static int GetMultiNodeMembersForMap(const std::string &name, std::vector<ock::m
     info.mode = 0666;
     info.flag = UBSM_INNER_FLAG_MULTINODE;
     members = {{name, 4UL * 1024 * 1024, info}, {name + "0101", 4UL * 1024 * 1024, info}};
+    members[0].userInfo.flag |= UBSM_INNER_FLAG_MULTINODE_BASE;
+    members[1].userInfo.flag |= UBSM_INNER_FLAG_MULTINODE_CHILD;
     return MXM_OK;
 }
 
@@ -144,6 +146,35 @@ TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapSuccess)
     EXPECT_EQ(response.createdSize_, 8UL * 1024 * 1024);
     EXPECT_EQ(response.unitSize_, 4UL * 1024 * 1024);
     EXPECT_EQ(response.oflag_, O_RDWR);
+    EXPECT_EQ(response.flag_, UBSM_INNER_FLAG_MULTINODE);
+    EXPECT_EQ(response.groupFlags_, (std::vector<uint64_t>{UBSM_INNER_FLAG_MULTINODE, UBSM_INNER_FLAG_MULTINODE}));
+    GlobalMockObject::verify();
+}
+
+static int GetLegacyMultiNodeMembersForMap(const std::string &name, std::vector<ock::mxm::MultiNodeShmMember> &members,
+                                           bool complete)
+{
+    const auto ret = GetMultiNodeMembersForMap(name, members, complete);
+    for (auto &member : members) {
+        member.userInfo.flag &= ~UBSM_INNER_FLAG_MULTINODE_ROLE_MASK;
+    }
+    return ret;
+}
+
+TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapPreservesLegacyPoolWithoutRoleFlags)
+{
+    MOCKER(ock::mxm::UbseMemAdapter::GetMultiNodeShmMembers)
+        .expects(once())
+        .will(invoke(GetLegacyMultiNodeMembersForMap));
+    MockMultiNodeMapRecords();
+    MOCKER(ock::mxm::UbseMemAdapter::ShmAttach).expects(exactly(2)).will(invoke(AttachMultiNodeMemberForTest));
+    MultiNodeShmMapRequest request{"multi_map", 8UL * 1024 * 1024, PROT_READ};
+    MultiNodeShmMapResponse response;
+    MxmComUdsInfo info{1234, 1000, 1000};
+    EXPECT_EQ(MxmServerMsgHandle::ShmMapMultiNodePool(&request, &response, info), MXM_OK);
+    EXPECT_EQ(response.errCode_, MXM_OK);
+    EXPECT_EQ(response.flag_, UBSM_INNER_FLAG_MULTINODE);
+    EXPECT_EQ(response.groupFlags_, (std::vector<uint64_t>{UBSM_INNER_FLAG_MULTINODE, UBSM_INNER_FLAG_MULTINODE}));
     GlobalMockObject::verify();
 }
 
@@ -261,6 +292,35 @@ TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapRollsBackEarlierMembers)
     EXPECT_EQ(response.errCode_, MXM_ERR_UBSE_INNER);
     EXPECT_TRUE(response.memIds_.empty());
     EXPECT_TRUE(response.groupSizes_.empty());
+    GlobalMockObject::verify();
+}
+
+static int AttachMultiNodeMemberWithMismatchedFlags(const std::string &name, const ock::mxm::ubse_user_info_t &info,
+                                                    ock::mxm::AttachShmResult &result)
+{
+    const auto ret = AttachMultiNodeMemberForTest(name, info, result);
+    if (name != "multi_map") {
+        result.flag |= UBSM_FLAG_WR_DELAY_COMP;
+    }
+    return ret;
+}
+
+TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapRejectsMismatchedAttachFlagsAndRollsBack)
+{
+    MockMultiNodeMapDiscovery();
+    MOCKER(ock::mxm::UbseMemAdapter::ShmAttach)
+        .expects(exactly(2))
+        .will(invoke(AttachMultiNodeMemberWithMismatchedFlags));
+    MOCKER(MxmServerMsgHandle::RollbackMultiNodeShmMember)
+        .expects(exactly(2))
+        .will(returnValue(static_cast<int>(MXM_OK)));
+    MultiNodeShmMapRequest request{"multi_map", 8UL * 1024 * 1024, PROT_READ};
+    MultiNodeShmMapResponse response;
+    MxmComUdsInfo info{1234, 1000, 1000};
+    EXPECT_EQ(MxmServerMsgHandle::ShmMapMultiNodePool(&request, &response, info), MXM_ERR_SHM_POOL_LAYOUT_CONFLICT);
+    EXPECT_EQ(response.errCode_, MXM_ERR_SHM_POOL_LAYOUT_CONFLICT);
+    EXPECT_TRUE(response.memIds_.empty());
+    EXPECT_TRUE(response.groupFlags_.empty());
     GlobalMockObject::verify();
 }
 
@@ -493,7 +553,8 @@ static int GetCachedMultiNodeMember(SHMManager *, const std::string &name, Attac
     memory.size = 4UL * 1024 * 1024;
     memory.state = ock::ubsm::RecordState::FINISH;
     memory.pids = {9999};
-    memory.result.createFlags = UBSM_INNER_FLAG_MULTINODE;
+    memory.result.createFlags = UBSM_INNER_FLAG_MULTINODE | (name == "multi_map" ? UBSM_INNER_FLAG_MULTINODE_BASE :
+                                                                                   UBSM_INNER_FLAG_MULTINODE_CHILD);
     memory.result.unitSize = 4UL * 1024 * 1024;
     memory.result.memIds = {name == "multi_map" ? 1UL : 2UL};
     memory.result.openFlag = O_RDWR;
@@ -523,6 +584,8 @@ TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapReusesCacheWithCallerPermissions)
     EXPECT_EQ(MxmServerMsgHandle::ShmMapMultiNodePool(&request, &response, info), MXM_OK);
     EXPECT_EQ(response.oflag_, O_RDONLY);
     EXPECT_EQ(response.memIds_, (std::vector<std::vector<uint64_t>>{{1}, {2}}));
+    EXPECT_EQ(response.flag_, UBSM_INNER_FLAG_MULTINODE);
+    EXPECT_EQ(response.groupFlags_, (std::vector<uint64_t>{UBSM_INNER_FLAG_MULTINODE, UBSM_INNER_FLAG_MULTINODE}));
     GlobalMockObject::verify();
 }
 
@@ -551,9 +614,10 @@ TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeUnmapUsesLocalMembersAndContinuesAft
 {
     AttachedShareMemory base{};
     base.name = "multi_map";
-    base.result.createFlags = UBSM_INNER_FLAG_MULTINODE;
+    base.result.createFlags = UBSM_INNER_FLAG_MULTINODE | UBSM_INNER_FLAG_MULTINODE_BASE;
     auto child = base;
     child.name = "multi_map0101";
+    child.result.createFlags = UBSM_INNER_FLAG_MULTINODE | UBSM_INNER_FLAG_MULTINODE_CHILD;
     AttachedShareMemory ordinary{};
     ordinary.name = "multi_map0202";
     multiNodeLocalMembers = {base, child, ordinary};
