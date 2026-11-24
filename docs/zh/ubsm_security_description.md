@@ -1,6 +1,6 @@
 ---
 description: 介绍 UBS Memory 的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。
-keywords: [UBS Memory, 安全管理, 安全加固, TSL认证, 操作系统加固]
+keywords: [UBS Memory, 安全管理, 安全加固, TLS认证, 操作系统加固]
 changefreq: monthly
 ---
 
@@ -12,19 +12,20 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 - **节点间互信**：ubsmd 节点之间通过 TLS 证书互相认证，RPC 通道仅对受信节点开放。RPC 消息中携带的 `uid`、`gid`、`pid` 由 IPC 入口端通过 Unix Domain Socket 从内核获取（`SO_PEERCRED`），经由已认证的 ubsmd 节点转发至服务端，链路各环节具备身份保证。
 - **集群边界防护**：服务仅侦听超节点内部网络，不暴露于外部不可信网络。集群外的非法访问应由网络层防火墙及访问控制策略阻断。
+- **信任域**：整个超节点在一个信任域里，池化提供的服务只限在一个信任网络中部署。
 
 ## 安全管理
 
 ### 防病毒软件例行检查
 
-定期开展对集群的防病毒扫描，防病毒例行检查会帮助集群免受病毒、恶意代码、间谍软件以及程序侵害，降低系统瘫痪、信息安全问题等风险。可以使用业界主流防病毒软件进行防病毒检查。
+定期开展对集群的防病毒扫描，防病毒例行检查会帮助集群免受病毒、恶意代码、间谍软件以及程序侵害，降低系统瘫痪、信息安全问题等风险，可以使用业界主流防病毒软件进行防病毒检查。
 
 ### 日志管理
 
 在日志管理中请关注如下两点：
 
 - 检查系统是否可以限制单个日志文件的大小。单个日志文件支持2MB\~100MB，生成1\~50个文件。
-- 检查日志空间占满后，是否存在机制进行清理。超过配置的日志文件个数后，会根据生成时间，覆盖最早的日志文件。
+- 检查日志空间占满后，是否存在机制进行清理，超过配置的日志文件个数后，会根据生成时间，覆盖最早的日志文件。
 
 ### 漏洞/功能问题修复
 
@@ -74,7 +75,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 #### 防DoS攻击
 
-用户可以通过按IP地址限制与服务器的连接速率对系统进行防DoS攻击，方法包括但不限于利用Linux系统自带iptables防火墙进行预防、优化sysctl参数等。具体使用方法，用户可自行查阅相关资料。
+用户可以通过实现IP地址限制与服务器的连接速率对系统进行防DoS攻击，方法包括但不限于利用Linux系统自带iptables防火墙进行预防、优化sysctl参数等。具体使用方法，用户可自行查阅相关资料。
 
 #### SSH加固
 
@@ -89,7 +90,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 3. 按“i”进入编辑模式，找到“PermitRootLogin”配置项并将其值设置为“no”。
 
-    ```bash
+    ```ini
     PermitRootLogin no
     ```
 
@@ -129,7 +130,7 @@ echo 2 >/proc/sys/kernel/randomize_va_space
 
 将ubsmd.conf文件中通信加密和认证选项的`ubsm.server.tls.enable`和`ubsm.lock.tls.enable`参数配置为`on`，再将对应文件的绝对路径填入通信加密和认证选项`ubsm\.server\.tls\.xxx` 和`ubsm\.lock\.tls\.xxx`，即可开启TLS认证。
 
-`ubsm.server.tls.enable`是CC软锁模块选主的通信TLS开关，`ubsm.lock.tls.enable`是锁操作的TLS通信，支持分别配置。
+`ubsm.server.tls.enable`是CC软锁模块选主的通信TLS开关，`ubsm.lock.tls.enable`是锁操作的TLS通信开关，支持分别配置。
 
 通信加密和认证选项的详情请参见[表 ubsmd.conf配置文件参数说明](./ubsm_configuration_description.md#table003)。
 

@@ -80,7 +80,7 @@
 
 | 产品名称 | 版本 |
 | --- | --- |
-| 服务器 | &#8226; Taishan 500 2280 <br> &#8226; Taishan 950 SuperPod <br> &#8226; 其他配备支持UB的CPU的服务器 |
+| 服务器 | &#8226; TaiShan 500 2280 <br> &#8226; TaiShan 950 SuperPod <br> &#8226; 其他配备支持UB的CPU的服务器 |
 
 **软件版本配套表**
 
@@ -117,8 +117,8 @@
 
 **新增**
 
-- `ubsmem_shmem_ipc_suspend`：支持恢复后台线程及控制功能。
-- `ubsmem_shmem_ipc_resume`：支持业务期释放后台线程。
+- `ubsmem_shmem_ipc_suspend`：支持业务期释放后台线程。
+- `ubsmem_shmem_ipc_resume`：支持恢复后台线程及控制功能。
 
 **变更**
 
@@ -161,7 +161,7 @@
 
 |文档名称|内容简介|
 |---|---|
-|《[安装部署](../zh/ubsm_installation_deployment.md)》|提供安装UBS Memory的安装、卸载等操作。|
+|《[安装部署](../zh/ubsm_installation_deployment.md)》|提供UBS Memory的安装、卸载等操作。|
 |《[API接口](../zh/ubsm_api_description.md)》|提供对外的API。|
 |《[配置说明](../zh/ubsm_configuration_description.md)》|提供ubsmd.conf配置文件参数说明。|
 |《[安全说明](../zh/ubsm_security_description.md)》|提供了UBS Memory安全配置相关的内容。|

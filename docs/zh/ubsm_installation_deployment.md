@@ -16,7 +16,7 @@ changefreq: monthly
 
 | 类型 | 配置参考|
 |-----|-----|
-| 服务器 | <ul><li>TaiShan 500 2280</li> <li>Taishan 950 SuperPod</li> <li>其他配备支持UB的CPU的服务器</li></ul> |
+| 服务器 | <ul><li>TaiShan 500 2280</li> <li>TaiShan 950 SuperPod</li> <li>其他配备支持UB的CPU的服务器</li></ul> |
 
 **软件依赖**
 
@@ -50,12 +50,12 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
         dnf install -y ./*.rpm
         ```
 
-    >[!NOTE]说明
+    >[!NOTE] 说明
     >- 内存服务以ubsmd用户的身份运行，在使用RPM包安装时，若系统中不存在ubsmd用户，安装脚本将自动创建该用户。
     >- 安装成功后，SDK动态库安装到“/usr/lib64”，服务动态库安装到“/usr/lib/ubs\_mem”。
-    >- 安装成功后，.h头文件会默认安装到“/usr/include”目录。
+    >- 安装成功后，头文件（.h）会默认安装到“/usr/include”目录。
     >- 配置环境变量 **UBSM\_SDK\_TRACE\_ENABLE = 1**，开启性能打点统计，会在默认的日志路径（/var/log/ubsm）生成对应的打点数据。
-    >- 配置环境变量 **MXM\_CHANNEL\_TIMEOUT= xx**，控制IPC通信的channel超时时间（单位s），当大块内存操作耗时较久时，可以配置较长时间，默认为60s。
+    >- 配置环境变量 **MXM\_CHANNEL\_TIMEOUT = xx**，控制IPC通信的channel超时时间（单位s），当大块内存操作耗时较久时，可以配置较长时间，默认为60s。
 
 3. 启动UBS Engine服务。
 
@@ -75,7 +75,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     vim /etc/ubs_mem/ubsmd.conf
     ```
 
-    b. 按“i”进入编辑模式，根据实际情况对相关参数进行配置，参数详情请参见附录的[表1 ubsmd.conf配置文件参数说明](ubsm_configuration_description.md#配置参数说明)。
+    b. 按“i”进入编辑模式，根据实际情况对相关参数进行配置，参数详情请参见[表1 ubsmd.conf配置文件参数说明](ubsm_configuration_description.md#配置参数说明)。
 
     ```ini
     # the log level of ubsm server, (DEBUG, INFO, WARN, ERROR, CRITICAL)
@@ -119,20 +119,20 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     ubsm.server.tls.cert.path = /path/cert.pem
     ubsm.server.tls.key.path = /path/key.pem
     ubsm.server.tls.keypass.path = /path/keypass.txt
-    # max is 8192, default 256
-    ubsm.hcom.max.connect.num = 256
+    # max is 256, default 128
+    ubsm.hcom.max.connect.num = 128
     # enable or disable memory lease cache, (on, off)
     ubsm.server.lease.cache.enable = off
     # enable performance statistics, (on off)
     ubsm.performance.statistics.enable = off
     ```
 
-    >[!NOTE]说明
+    >[!NOTE] 说明
     >
-    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程，会同步启动其他节点。
-    >- 开启TLS（Transport Layer Security，安全传输层协议）认证功能操作详情可参见[开启TLS认证](ubsm_security_description.md#开启tls认证)，如果不使用该功能，将配置项 `ubsm.server.tls.enable` 设为 `off` 即可。
+    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程，需要同步启动其他节点的ubsmd进程。
+    >- 开启TLS（Transport Layer Security，传输层安全协议）认证功能操作详情可参见[开启TLS认证](ubsm_security_description.md#开启tls认证)，如果不使用该功能，将配置项 `ubsm.server.tls.enable` 设为 `off` 即可。
 
-    c. 按“Esc”键，输入**:wq!**，按“Enter”保存并退出编辑。
+    c. 按“Esc”键，输入 **:wq!**，按“Enter”保存并退出编辑。
 
 5. 启动ubsmd。
 
@@ -140,8 +140,8 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     systemctl start ubsmd
     ```
 
-    >[!NOTE]说明
-    >ubsmd进程启动依赖UBSE，该服务启动成功方可加载成功。
+    >[!NOTE] 说明
+    >ubsmd进程启动依赖UBSE，该服务启动成功后ubsmd方可加载。
 
 6. 查看ubsmd状态。
 
@@ -151,7 +151,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
 
     回显如下表明启动成功：
 
-    ```bash
+    ```output
     ● ubsmd.service - UBS memory daemon
          Loaded: loaded (/etc/systemd/system/ubsmd.service; enabled; preset: disabled)
          Active: active (running) since xx YYYY-mm-dd HH:MM:SS CST; xxs ago
@@ -173,7 +173,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     dnf remove ubs-mem-shmem
     ```
 
-    >[!CAUTION]注意
+    >[!CAUTION] 注意
     >
     >- 卸载会自动停止ubsmd并释放占用的远端内存，因此在卸载ubsmd时，应确保UBSE正常运行且无业务正在进行。
     >- 为了避免权限问题，卸载后用户和用户组ubsmd将会保留。
