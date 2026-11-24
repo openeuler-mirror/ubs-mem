@@ -30,10 +30,10 @@ UBS Memory（Unified Bus Service Core Memory）在超节点上基于UB硬件能�
 
 **依赖库：**
 
-- `numactl-devel`: NUMA (Non-Uniform Memory Access) 支持库。
-- `systemd-devel`: systemd 服务管理支持库。
-- `libboundscheck`: 安全函数库，提供 `/usr/include/securec.h`，包含 `memcpy_s` 等安全 C 函数接口。
-- `ubs-comm-devel`: UBS 通信库开发包，提供 `/usr/include/hcom/hcom_service.h` 和 HCOM 链接库。
+- `numactl-devel`：NUMA (Non-Uniform Memory Access) 支持库。
+- `systemd-devel`：systemd 服务管理支持库。
+- `libboundscheck`：安全函数库，提供 `/usr/include/securec.h`，包含 `memcpy_s` 等安全 C 函数接口。
+- `ubs-comm-devel`：UBS 通信库开发包，提供 `/usr/include/hcom/hcom_service.h` 和 HCOM 链接库。
 
 在 openEuler 24.03 LTS SP3 或更高版本中，可以执行以下命令安装构建依赖：
 
@@ -118,7 +118,7 @@ sh build.sh -p
 sh build.sh -t release
 ```
 
-构建默认使用当前可用 CPU 核心数的 50%（至少 1 个任务）。可通过 `--jobs`（或 `-j`）指定并发数，也可以使用 `BUILD_JOBS` 环境变量；命令行参数优先级更高：
+构建默认使用当前可用 CPU 核心数的 50%（至少 1 个任务），可通过 `--jobs`（或 `-j`）指定并发数，也可以使用 `BUILD_JOBS` 环境变量；命令行参数优先级更高：
 
 ```shell
 sh build.sh -t release --jobs 8
