@@ -26,7 +26,10 @@ changefreq: monthly
     | 产物 | RPM | DEB |
     |-----|-----|-----|
     | SDK库 | `/usr/lib64/libubsm_sdk.so` | `/usr/lib/<multiarch>/libubsm_sdk.so` |
-    | 头文件 | `/usr/include/` | `/usr/include/ubs_mem/` |
+    | 头文件 | `/usr/include/ubs_mem/` | `/usr/include/ubs_mem/` |
+
+- 使用SDK头文件时，可包含`<ubs_mem/ubs_mem.h>`和`<ubs_mem/ubs_mem_def.h>`；也可以增加编译选项
+  `-I/usr/include/ubs_mem`，继续使用原头文件名称。
 
 - RPM和DEB均将SDK库安装到系统库目录，通常无需额外设置`LD_LIBRARY_PATH`。
 
@@ -361,17 +364,23 @@ int ubsmem_shmem_allocate(const char *region_name, const char *name, size_t size
 |UBSM_FLAG_ONLY_IMPORT_NONCACHE|表示是否开启半NonCache模式，该模式下共享的内存导入方使用NonCache模式，导出方使用Cacheable模式。|该模式下，需要在BIOS的启动参数中配置snoop参数。|
 |UBSM_FLAG_MEM_ANONYMOUS|带有该flag的共享内存，在一段时间内（最少5min）没有任何使用方时，UBSE会自动将其回收。|-|
 |UBSM_FLAG_MMAP_HUGETLB_PMD|带有该flag的共享内存，映射时会以2MB大页为粒度进行。|-|
+|UBSM_FLAG_MULTINODE_CUSTOM_SIZE|使用`ubs_mem_providers_t.host_sizes`指定各提供节点的请求大小，取值为`0x80UL`。|仅适用于`ubsmem_shmem_allocate_with_multi_provider`，不适用于普通及单提供节点创建接口。有效项须大于0、为4 MiB的整数倍，且总和等于`size`；未设置时均分`size`并忽略`host_sizes`。|
 
 **表 2 <a id="table006"></a>** 共享内存的flags可组合关系
 
-|flag|UBSM_FLAG_CACHE|UBSM_FLAG_NONCACHE|UBSM_FLAG_WR_DELAY_COMP|UBSM_FLAG_ONLY_IMPORT_NONCACHE|UBSM_FLAG_MEM_ANONYMOUS|UBSM_FLAG_MMAP_HUGETLB_PMD|
-|--|--|--|--|--|--|--|
-|**UBSM_FLAG_CACHE**|-|-|-|-|**√**|**√**|
-|**UBSM_FLAG_NONCACHE**|-|-|**√**|-|**√**|**√**|
-|**UBSM_FLAG_WR_DELAY_COMP**|-|**√**|-|**√**|**√**|**√**|
-|**UBSM_FLAG_ONLY_IMPORT_NONCACHE**|-|-|**√**|-|**√**|**√**|
-|**UBSM_FLAG_MEM_ANONYMOUS**|**√**|**√**|**√**|**√**|-|**√**|
-|**UBSM_FLAG_MMAP_HUGETLB_PMD**|**√**|**√**|**√**|**√**|**√**|-|
+|flag|UBSM_FLAG_CACHE|UBSM_FLAG_NONCACHE|UBSM_FLAG_WR_DELAY_COMP|UBSM_FLAG_ONLY_IMPORT_NONCACHE|UBSM_FLAG_MEM_ANONYMOUS|UBSM_FLAG_MMAP_HUGETLB_PMD|UBSM_FLAG_MULTINODE_CUSTOM_SIZE|
+|--|--|--|--|--|--|--|--|
+|**UBSM_FLAG_CACHE**|-|-|-|-|**√**|**√**|**√**|
+|**UBSM_FLAG_NONCACHE**|-|-|**√**|-|**√**|**√**|**√**|
+|**UBSM_FLAG_WR_DELAY_COMP**|-|**√**|-|**√**|**√**|**√**|**√**|
+|**UBSM_FLAG_ONLY_IMPORT_NONCACHE**|-|-|**√**|-|**√**|**√**|**√**|
+|**UBSM_FLAG_MEM_ANONYMOUS**|**√**|**√**|**√**|**√**|-|**√**|**√**|
+|**UBSM_FLAG_MMAP_HUGETLB_PMD**|**√**|**√**|**√**|**√**|**√**|-|**√**|
+|**UBSM_FLAG_MULTINODE_CUSTOM_SIZE**|**√**|**√**|**√**|**√**|**√**|**√**|-|
+
+`UBSM_FLAG_MULTINODE_CUSTOM_SIZE`仅改变多提供节点接口的容量分配方式，不改变其他flags的组合规则。
+表中的“√”表示这些标志可出现在同一个合法组合中；使用`UBSM_FLAG_WR_DELAY_COMP`时，仍须同时设置
+`UBSM_FLAG_NONCACHE`或`UBSM_FLAG_ONLY_IMPORT_NONCACHE`。多提供节点接口不支持`UBSM_FLAG_WITH_LOCK`。
 
 **返回值**
 
