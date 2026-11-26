@@ -138,11 +138,17 @@ sh build.sh -p
 
 ```text
 .
-├── build     // 存放项目中使用的脚本文件
-├── doc       // 存放项目文档，例如《代码架构设计》
-├── src       // 存放项目的功能实现源码，仅该目录参与构建出包
-├── test      // 存放项目的ut和dtfuzz等
-└── build.sh  // 统一的构建入口
+├── .devcontainer/  // 容器开发环境配置
+├── 3rdparty/       // 第三方接口和依赖
+├── cmake/          // CMake 构建、依赖及打包配置
+├── docs/           // 安装部署、API、配置、安全说明及专项设计文档
+├── example/        // 共享内存使用样例
+├── script/         // RPM/DEB 打包脚本、服务配置及 systemd 单元文件
+├── src/            // 守护进程和 SDK 的实现源码及头文件
+├── test/           // 单元测试、模糊测试及测试脚本
+├── CMakeLists.txt  // 顶层 CMake 构建入口
+├── build.sh        // 统一的构建脚本入口
+└── ubs-mem.spec    // RPM 打包规范
 ```
 
 ## 开发者测试

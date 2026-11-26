@@ -148,11 +148,17 @@ with `-p`. RPM packages are written to `build/rpm`.
 
 ```text
 .
-├── build   // Stores script files used in the project.
-├── doc       // Stores project documents, such as the code architecture design.
-├── src       // Stores the source code for implementing project functions. Only this directory is involved in package building.
-├── test      // Stores the UT and DTFuzz files of the project.
-└── build.sh  // Unified build entrance.
+├── .devcontainer/  // Container development environment configuration.
+├── 3rdparty/       // Third-party interfaces and dependencies.
+├── cmake/          // CMake build, dependency, and packaging configuration.
+├── docs/           // Installation, API, configuration, security, and feature design documents.
+├── example/        // Shared-memory usage example.
+├── script/         // RPM/DEB packaging scripts, service configuration, and systemd unit files.
+├── src/            // Daemon and SDK implementation sources and headers.
+├── test/           // Unit tests, fuzz tests, and test scripts.
+├── CMakeLists.txt  // Top-level CMake build entry point.
+├── build.sh        // Unified build script entry point.
+└── ubs-mem.spec    // RPM package specification.
 ```
 
 ## Developer Testing
