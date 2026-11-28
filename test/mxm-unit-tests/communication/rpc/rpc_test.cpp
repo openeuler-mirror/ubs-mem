@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <cstdlib>
 #include <cstring>
+#include "communication/hcom_mock.h"
 #include "defines.h"
 #include "mxm_com_def.h"
 #include "mxm_com_engine.h"
@@ -39,6 +40,7 @@ void EmptyStub()
 
 int RpcServerTestMock()
 {
+    MockHcomService();
     MOCKER_CPP(&UbsCertifyHandler::StartScheduledCertVerify, int (*)()).stubs().will(returnValue(HOK));
     MOCKER_CPP(&UbsCertifyHandler::StopScheduledCertVerify, void (*)()).stubs().will(invoke(EmptyStub));
     return MxmComStartRpcServer();

@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include "communication/hcom_mock.h"
 #include "defines.h"
 #include "mxm_com_engine.h"
 #include "mxm_com_error.h"
@@ -18,6 +19,7 @@ using namespace UT::Daemon;
 
 static void IpcServerTestMock()
 {
+    MockHcomService();
     DaemonTestCommon::CreateConf("ubsm.server.log.path = " + DaemonTestCommon::CWD() +
                                  "/log\n"
                                  "ubsm.server.log.level = DEBUG\n"

@@ -25,9 +25,9 @@ public:
 
     void TearDown() override
     {
+        ock::com::rpc::MxmComStopRpcServer();
         GlobalMockObject::verify();
         GlobalMockObject::reset();
-        ock::com::rpc::MxmComStopRpcServer();
     };
 };
 } // namespace UT

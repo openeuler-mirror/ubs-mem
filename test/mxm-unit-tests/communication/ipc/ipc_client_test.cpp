@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include <cstdlib>
 #include <cstring>
+#include "communication/hcom_mock.h"
 #include "mxm_com_engine.h"
 
 namespace UT {
@@ -18,6 +19,7 @@ void MockTest()
 
 TEST_F(IpcClinetTestSuite, TestIpcClientStartSuccess)
 {
+    MockHcomService();
     MOCKER_CPP(&MxmCommunication::MxmComIpcConnect,
                HRESULT(*)(const std::string &engineName, const std::string &udsPath, const std::string &nodeId,
                           MxmChannelType chType))
@@ -30,6 +32,7 @@ TEST_F(IpcClinetTestSuite, TestIpcClientStartSuccess)
 
 TEST_F(IpcClinetTestSuite, TestIpcClientStartFail)
 {
+    MockHcomService();
     MOCKER_CPP(&MxmCommunication::MxmComIpcConnect,
                HRESULT(*)(const std::string &engineName, const std::string &udsPath, const std::string &nodeId,
                           MxmChannelType chType))

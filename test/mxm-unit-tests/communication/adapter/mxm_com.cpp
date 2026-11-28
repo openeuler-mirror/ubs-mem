@@ -3,6 +3,7 @@
  */
 #include "mxm_com.h"
 #include <sys/socket.h>
+#include <cerrno>
 #include <limits>
 #ifdef DEBUG_MEM_UT
 #define private public
@@ -18,6 +19,79 @@ using namespace ock::com;
 void FirstMessageHandler(MxmComMessageCtx &) {}
 
 void SecondMessageHandler(MxmComMessageCtx &) {}
+
+TEST_F(MxmComTestSuite, TestUnmockedHcomCannotCreateEngine)
+{
+    MxmComEngineInfo info;
+    info.SetName("unmocked_hcom");
+    MxmComLinkStateNotify notify = [](const MxmComEngineInfo &, const std::string &, uint64_t, MxmLinkState) {
+    };
+    EXPECT_EQ(MxmComEngineManager::CreateEngine(info, notify, nullptr), MXM_COM_ERROR_ENGINE_CREATE_FAIL);
+    EXPECT_EQ(MxmComEngineManager::GetEngine(info.GetName()), nullptr);
+}
+
+TEST_F(MxmComTestSuite, TestHcomStartFailureDestroysService)
+{
+    ubs_hcom_service service = 11;
+    MOCKER(ubs_hcom_service_create).expects(once()).with(any(), any(), any(), outBoundP(&service)).will(returnValue(0));
+    MOCKER(ubs_hcom_service_start).expects(once()).with(eq(service)).will(returnValue(-EIO));
+    MOCKER(ubs_hcom_service_destroy).expects(once()).with(eq(service), any()).will(returnValue(0));
+
+    MxmComEngineInfo info;
+    info.SetName("failed_hcom_start");
+    info.SetEngineType(MxmEngineType::CLIENT);
+    info.SetProtocol(MxmProtocol::TCP);
+    info.SetEnableTls(false);
+    MxmComLinkStateNotify notify = [](const MxmComEngineInfo &, const std::string &, uint64_t, MxmLinkState) {
+    };
+    EXPECT_EQ(MxmComEngineManager::CreateEngine(info, notify, nullptr), MXM_COM_ERROR_ENGINE_START_FAIL);
+    EXPECT_EQ(MxmComEngineManager::GetEngine(info.GetName()), nullptr);
+}
+
+TEST_F(MxmComTestSuite, TestUnmockedHcomConnectDoesNotPublishChannel)
+{
+    MxmComEngineInfo info;
+    info.SetProtocol(MxmProtocol::TCP);
+    MxmComLinkStateNotify notify = [](const MxmComEngineInfo &, const std::string &, uint64_t, MxmLinkState) {
+        ADD_FAILURE() << "A failed HCOM connection must not notify LINK_UP";
+    };
+    MxmComEngine engine(info, 11, notify);
+    MxmComChannelConnectInfo connectInfo;
+    connectInfo.SetRemoteNodeId("127.0.0.1:7201");
+    EXPECT_EQ(engine.CreateChannel(connectInfo, MxmChannelType::NORMAL), MXM_COM_ERROR_CONNECT_TO_PEER_FAIL);
+    EXPECT_TRUE(engine.linkManager.channelIdMap.empty());
+    EXPECT_TRUE(engine.linkManager.nodeChannelMap.empty());
+    MOCKER(ubs_hcom_service_destroy).expects(once()).will(returnValue(0));
+    EXPECT_EQ(engine.Stop(), HOK);
+}
+
+TEST_F(MxmComTestSuite, TestHcomDestroyFailureCanBeRetried)
+{
+    MxmComEngineInfo info;
+    MxmComLinkStateNotify notify = [](const MxmComEngineInfo &, const std::string &, uint64_t, MxmLinkState) {
+    };
+    const ubs_hcom_service service = 11;
+    MxmComEngine engine(info, service, notify);
+    MOCKER(ubs_hcom_service_destroy)
+        .expects(exactly(2))
+        .with(eq(service), any())
+        .will(returnValue(-EIO))
+        .then(returnValue(0));
+    EXPECT_EQ(engine.Stop(), -EIO);
+    EXPECT_EQ(engine.GetService(), service);
+    EXPECT_EQ(engine.Stop(), HOK);
+    EXPECT_EQ(engine.GetService(), 0);
+}
+
+TEST_F(MxmComTestSuite, TestUnmockedHcomMessagesFail)
+{
+    ubs_hcom_channel_response response{};
+    EXPECT_EQ(ubs_hcom_channel_call(11, {}, &response, nullptr), -ENOSYS);
+    EXPECT_EQ(ubs_hcom_channel_reply(11, {}, {}, nullptr), -ENOSYS);
+    int result = 0;
+    EXPECT_EQ(ubs_hcom_context_get_result(0, &result), -ENOSYS);
+    EXPECT_EQ(result, -ENOSYS);
+}
 
 TEST_F(MxmComTestSuite, TestMessageHandlerLookupDoesNotMutateMapAndReturnsCopy)
 {
