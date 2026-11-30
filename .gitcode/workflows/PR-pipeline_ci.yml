@@ -32,7 +32,7 @@ stages:
       pre_commit:
         name: pre-commit
         if: ${{ inputs.target_branch == 'master' }}
-        runs-on: [self-hosted, ubse, arm, cpu=8]
+        runs-on: [self-hosted, openeuler, arm, cpu=8]
         timeout-minutes: 30
         container:
           image: swr.cn-north-4.myhuaweicloud.com/ubscore/soe:latest
@@ -64,9 +64,6 @@ stages:
           - name: Prepare clang-format check
             run: |
               set -euxo pipefail
-
-              # 与 Jenkins 保持一致。当前 ubs-mem 配置已经使用
-              # --dry-run --Werror，因此该 sed 通常不会修改内容。
               sed -i 's/, -i/, -n, --Werror/g' .pre-commit-config.yaml
 
           - name: Run pre-commit
@@ -96,6 +93,7 @@ stages:
             with:
               name: ci-result-pre-commit
               path: .ci-results/pre-commit
+              overwrite: true
 
       build_x86_64:
         name: Build_x86-64
@@ -134,13 +132,14 @@ stages:
             with:
               name: ci-result-x86-64
               path: .ci-results/x86_64
+              overwrite: true
 
       build_aarch64:
         name: Build_aarch64
         runs-on: [self-hosted, ubse, arm, cpu=8]
         timeout-minutes: 90
         container:
-          image: swr.cn-north-4.myhuaweicloud.com/hw-ascend/openeuler-24.03-lts-sp3_ci_build:V1
+          image: swr.cn-north-4.myhuaweicloud.com/ubscore/openeuler-24.03-lts-sp3_ci_build:latest
 
         steps:
           - name: Checkout PR merge code
@@ -217,6 +216,7 @@ stages:
             with:
               name: ubs-mem-build-aarch64
               path: build/debug/output/
+              overwrite: true
 
           - name: Save result
             if: ${{ always() }}
@@ -238,6 +238,7 @@ stages:
             with:
               name: ci-result-aarch64
               path: .ci-results/aarch64
+              overwrite: true
 
       ut:
         name: UT_ubsmem
@@ -327,6 +328,7 @@ stages:
               path: |
                 test/build/gcover_report/test_detail.xml
                 test/build/gcover_report/
+              overwrite: true
 
           - name: Save result
             if: ${{ always() }}
@@ -348,3 +350,4 @@ stages:
             with:
               name: ci-result-ut
               path: .ci-results/UT
+              overwrite: true
