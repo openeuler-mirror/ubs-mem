@@ -12,7 +12,7 @@ changefreq: monthly
 
 开发代码时所需的头文件如[表1](#table004)所示。
 
-**表 1 <a name="table004"></a>** 头文件列表
+**表1 <a name="table004"></a>** 头文件列表
 
 |头文件名称|用途|
 |--|--|
@@ -49,7 +49,7 @@ changefreq: monthly
 
 ### 初始化
 
-#### ubsmem\_init\_attributes
+#### ubsmem_init_attributes
 
 **接口功能**
 
@@ -74,7 +74,7 @@ int ubsmem_init_attributes(ubsmem_options_t *ubsm_shmem_opts);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_initialize
+#### ubsmem_initialize
 
 **接口功能**
 
@@ -99,7 +99,7 @@ int ubsmem_initialize(const ubsmem_options_t *ubsm_shmem_opts);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_finalize
+#### ubsmem_finalize
 
 **接口功能**
 
@@ -122,7 +122,7 @@ int ubsmem_finalize(void);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_set\_logger\_level
+#### ubsmem_set_logger_level
 
 **接口功能**
 
@@ -147,7 +147,7 @@ int ubsmem_set_logger_level(int level);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_set\_extern\_logger
+#### ubsmem_set_extern_logger
 
 **接口功能**
 
@@ -176,7 +176,7 @@ int ubsmem_set_extern_logger(void (*func)(int level, const char *msg));
 
 共享域（region）是一组节点的组合，内存共享和借用都限制在一个指定的共享域内。
 
-#### ubsmem\_lookup\_regions
+#### ubsmem_lookup_regions
 
 **接口功能**
 
@@ -224,7 +224,7 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_create\_region
+#### ubsmem_create_region
 
 **接口功能**
 
@@ -254,7 +254,7 @@ int ubsmem_create_region(const char *region_name, size_t size, const ubsmem_regi
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_lookup\_region
+#### ubsmem_lookup_region
 
 **接口功能**
 
@@ -295,7 +295,7 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_destroy\_region
+#### ubsmem_destroy_region
 
 **接口功能**
 
@@ -327,7 +327,7 @@ int ubsmem_destroy_region(const char *region_name);
 
 ### 内存共享
 
-#### ubsmem\_shmem\_allocate
+#### ubsmem_shmem_allocate
 
 **接口功能**
 
@@ -350,11 +350,11 @@ int ubsmem_shmem_allocate(const char *region_name, const char *name, size_t size
 |--|--|--|--|
 |region_name|const char *|入参|共享域名称（默认域为“default”，包含与当前节点全互联的节点）。|
 |name|const char *|入参|共享内存名称。全局唯一标识，最大有效长度为64字节（不包括“\0”），仅允许使用大小写字母、数字、“.”、“:”、“-”和“_”。|
-|size|size_t|入参|共享内存size，最小4MB，需为4MB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MB，创建共享内存时传入size是4MB，实际上会创建出128MB的共享内存。|
-|mode|mode_t|入参|访问权限，Unix文件权限位的 *rwx* 权限控制（ *x* 权限暂不支持，请忽略）。用于控制不同用户对该共享内存的访问权限，若无权限则映射失败。建议值：`S_IRUSR \| S_IWUSR`（即仅创建该共享内存的用户可以访问该共享内存）。|
+|size|size_t|入参|共享内存size，最小4MiB，需为4MiB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MiB，创建共享内存时传入size是4MiB，实际上会创建出128MiB的共享内存。|
+|mode|mode_t|入参|访问权限，Unix文件权限位的 *rwx* 权限控制（*x* 权限暂不支持，请忽略）。用于控制不同用户对该共享内存的访问权限，若无权限则映射失败。建议值：`S_IRUSR \| S_IWUSR`（即仅创建该共享内存的用户可以访问该共享内存）。|
 |flags|uint64_t|入参|创建共享内存的标志信息。flag有效比特位含义请参见[表1 共享内存的flags](#table005)，各有效比特位组合关系参见[表2 共享内存的flags可组合关系](#table006)。|
 
-**表 1 <a id="table005"></a>** 共享内存的flags
+**表1 <a id="table005"></a>** 共享内存的flags
 
 |flag|描述|说明|
 |--|--|-|
@@ -363,10 +363,10 @@ int ubsmem_shmem_allocate(const char *region_name, const char *name, size_t size
 |UBSM_FLAG_WR_DELAY_COMP|表示在提供共享内存时，开启非接力模式。|-|
 |UBSM_FLAG_ONLY_IMPORT_NONCACHE|表示是否开启半NonCache模式，该模式下共享的内存导入方使用NonCache模式，导出方使用Cacheable模式。|该模式下，需要在BIOS的启动参数中配置snoop参数。|
 |UBSM_FLAG_MEM_ANONYMOUS|带有该flag的共享内存，在一段时间内（最少5min）没有任何使用方时，UBSE会自动将其回收。|-|
-|UBSM_FLAG_MMAP_HUGETLB_PMD|带有该flag的共享内存，映射时会以2MB大页为粒度进行。|-|
+|UBSM_FLAG_MMAP_HUGETLB_PMD|带有该flag的共享内存，映射时会按2MiB大页为粒度进行。|-|
 |UBSM_FLAG_MULTINODE_CUSTOM_SIZE|使用`ubs_mem_providers_t.host_sizes`指定各提供节点的请求大小，取值为`0x80UL`。|仅适用于`ubsmem_shmem_allocate_with_multi_provider`，不适用于普通及单提供节点创建接口。有效项须大于0、为4 MiB的整数倍，且总和等于`size`；未设置时均分`size`并忽略`host_sizes`。|
 
-**表 2 <a id="table006"></a>** 共享内存的flags可组合关系
+**表2 <a id="table006"></a>** 共享内存的flags可组合关系
 
 |flag|UBSM_FLAG_CACHE|UBSM_FLAG_NONCACHE|UBSM_FLAG_WR_DELAY_COMP|UBSM_FLAG_ONLY_IMPORT_NONCACHE|UBSM_FLAG_MEM_ANONYMOUS|UBSM_FLAG_MMAP_HUGETLB_PMD|UBSM_FLAG_MULTINODE_CUSTOM_SIZE|
 |--|--|--|--|--|--|--|--|
@@ -389,11 +389,11 @@ int ubsmem_shmem_allocate(const char *region_name, const char *name, size_t size
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_allocate\_with\_provider
+#### ubsmem_shmem_allocate_with_provider
 
 **接口功能**
 
-指定节点创建共享内存对象。
+在指定节点创建共享内存对象。
 
 **接口格式**
 
@@ -407,8 +407,8 @@ int ubsmem_shmem_allocate_with_provider(const ubs_mem_provider_t *src_loc, const
 |--|--|--|--|
 |src_loc|const ubs_mem_provider_t *|入参|指定内存创建的节点信息，包括：<ul><li>host_name：节点名称，必填。</li><li>socket_id：指定内存导出的socket id，选填（UINT32_MAX）。</li><li>numa_id：指定内存导出的numa id，选填（UINT32_MAX）。</li><li>port_id：指定内存导出的port id，选填（UINT32_MAX）。</li></ul>|
 |name|const char *|入参|共享内存名称。全局唯一标识，最大有效长度为64字节（不包括“\0”），仅允许使用大小写字母、数字、“.”、“:”、“-”和“_”。|
-|size|size_t|入参|共享内存size，最小4MB，需为4MB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MB，创建共享内存时传入size是4MB，实际上会创建出128MB的共享内存。|
-|mode|mode_t|入参|访问权限，Unix文件权限位的 *rwx* 权限控制（ *x* 权限暂不支持，忽略）。|
+|size|size_t|入参|共享内存size，最小4MiB，需为4MiB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MiB，创建共享内存时传入size是4MiB，实际上会创建出128MiB的共享内存。|
+|mode|mode_t|入参|访问权限，Unix文件权限位的 *rwx* 权限控制（*x* 权限暂不支持，忽略）。|
 |flags|uint64_t|入参|创建共享内存的标志信息。flag有效比特位含义请参见[表1 共享内存的flags](#table005)，各有效比特位组合关系参见[表2 共享内存的flags可组合关系](#table006)。|
 
 ubs_mem_provider_t 的结构体如下：
@@ -434,7 +434,7 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_allocate\_with\_multi\_provider
+#### ubsmem_shmem_allocate_with_multi_provider
 
 **接口功能**
 
@@ -443,7 +443,7 @@ typedef struct {
 >[!NOTE] 说明
 >
 >- 内存提供节点数量为2～256。实际可用节点数量受网络拓扑、可用资源及UBSE服务能力限制。
->- 内存提供节点的主机名及其解析得到的节点标识均不得重复。
+>- 内存提供节点的hostname及其解析得到的节点标识均不得重复。
 >- 未设置`UBSM_FLAG_MULTINODE_CUSTOM_SIZE`时，请求总大小在各提供节点之间均匀分配，忽略`host_sizes`；设置该标志时，按照`host_sizes`指定的大小分别分配。
 >- 各提供节点的请求大小必须大于0，且为4 MiB的整数倍。实际分配大小由UBSE分配粒度决定，映射长度必须等于各成员实际分配大小之和。
 >- 下标为0的成员使用池基础名称，其余成员在基础名称后追加四位十六进制后缀。后缀前两位表示`host_count - 1`，后两位表示提供节点下标。例如，四节点共享内存池`pool`的成员名称分别为`pool`、`pool0301`、`pool0302`和`pool0303`。
@@ -496,7 +496,7 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_deallocate
+#### ubsmem_shmem_deallocate
 
 **接口功能**
 
@@ -521,7 +521,7 @@ int ubsmem_shmem_deallocate(const char *name);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_deallocate\_with\_multi\_provider
+#### ubsmem_shmem_deallocate_with_multi_provider
 
 **接口功能**
 
@@ -553,7 +553,7 @@ int ubsmem_shmem_deallocate_with_multi_provider(const char *name);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_map
+#### ubsmem_shmem_map
 
 **接口功能**
 
@@ -576,8 +576,8 @@ int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, const char 
 |--|--|--|--|
 |addr|void *|入参|指定期望的地址。|
 |length|size_t|入参|映射长度。当前仅支持整个共享内存映射，此值必须为共享内存size。|
-|prot|int|入参|映射内存权限。当前支持的组合值包含：<ul><li>PROT_NONE</li><li>PROT_READ</li><li>PROT_READ\|PROT_WRITE</li></ul>|
-|flags|int|入参|引用系统mmap的取值，可选如下参数：<ul><li>MAP_SHARED</li><li>MAP_FIXED</li><li>MAP_FIXED_NOREPLACE</li></ul>|
+|prot|int|入参|映射内存权限。当前支持的组合值包含：<ul><li>`PROT_NONE`</li><li>`PROT_READ`</li><li>`PROT_READ \| PROT_WRITE`</li></ul>|
+|flags|int|入参|引用系统mmap的取值，可选如下参数：<ul><li>`MAP_SHARED`</li><li>`MAP_FIXED`</li><li>`MAP_FIXED_NOREPLACE`</li></ul>|
 |name|const char *|入参|通过 ubsmem_shmem_allocate 创建的共享内存的名称。|
 |offset|off_t|入参|映射的起始偏移。当前仅支持整个共享内存映射，此值必须为0。|
 |local_ptr|void **|出参|映射成功时得到的本地地址。|
@@ -589,7 +589,7 @@ int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, const char 
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_map\_with\_multi\_provider
+#### ubsmem_shmem_map_with_multi_provider
 
 **接口功能**
 
@@ -635,7 +635,7 @@ int ubsmem_shmem_map_with_multi_provider(void *addr, size_t length, int prot, in
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_map\_interleaved
+#### ubsmem_shmem_map_interleaved
 
 **接口功能**
 
@@ -645,12 +645,12 @@ int ubsmem_shmem_map_with_multi_provider(void *addr, size_t length, int prot, in
 >
 >- 仅支持完整池映射，成员完整性、访问权限和映射标志的要求与多提供节点连续映射相同。
 >- 每轮按照创建时的`host_names`顺序，依次映射各提供节点的一个交织块。各节点大小不一致时，已完成全部内存映射的节点不再参与后续轮次。
->- `interleave_size`须大于0、按系统页大小对齐，并能整除每个节点的实际创建大小。启用`UBSM_FLAG_MMAP_HUGETLB_PMD`时还须满足2 MiB大页对齐要求。单个交织块支持跨越同一提供节点的多个底层内存块（memId）。
+>- `interleave_size`须大于0、按系统页大小对齐，并能整除每个节点的实际创建大小。启用`UBSM_FLAG_MMAP_HUGETLB_PMD`时还须满足2MiB大页对齐要求。单个交织块支持跨越同一提供节点的多个底层内存块（memId）。
 >- 当前实现通过分段mmap建立交织布局。较小的交织粒度会增加映射次数及进程的虚拟内存区域（VMA）数量；当VMA数量达到`vm.max_map_count`限制时，即使物理内存充足，映射仍可能返回`ENOMEM`（`Cannot allocate memory`）。
 >- 部署前应根据映射总大小和交织粒度评估VMA数量，并为进程已有映射及其他映射操作预留余量。映射次数过多时，应适当增大交织粒度，或由管理员调整`vm.max_map_count`。调高该参数仅放宽VMA数量限制，不减少映射操作和内核元数据开销，也不保证映射成功。
 >- 应调用`ubsmem_shmem_unmap()`解除完整映射。在创建属性允许的情况下，`ubsmem_shmem_set_ownership()`支持调整完整映射或局部地址区间的本地访问权限。
 
-不考虑跨memId边界的额外拆分时，交织段数为`length / interleave_size`。不同提供节点的相邻映射通常不能合并为同一VMA，应按分段数量估算所需容量；实际VMA数量取决于底层映射行为。例如，4 GiB内存采用4 KiB交织粒度时，交织段数为1,048,576。可在目标主机上查看配置，并按实际需求临时调整：
+不考虑跨memId边界的额外拆分时，交织段数为`length / interleave_size`。不同提供节点的相邻映射通常不能合并为同一VMA，应按分段数量估算所需容量；实际VMA数量取决于底层映射行为。例如，4GiB内存采用4KiB交织粒度时，交织段数为1,048,576。可在目标主机上查看配置，并按实际需求临时调整：
 
 ```bash
 # 查看每个进程允许的最大VMA数量。
@@ -662,7 +662,7 @@ sudo sysctl -w vm.max_map_count=2097152
 
 上述调整在系统重启后不保留。需要持久配置时，应按照部署环境的系统管理规范配置`sysctl`参数。
 
-多节点池映射失败时，客户端执行一次设备描述符关闭、地址解除映射和服务端引用释放操作，并记录清理失败日志，不保留回滚重试队列。attach 成功后，客户端临时登记正在建立映射的成员名称；正式映射元数据保存成功或失败回滚结束后移除临时记录。IPC 重连后的资源核对同时上报临时记录和正式映射元数据中的成员名称，由服务端清理未使用的记录。
+多节点池映射失败时，客户端执行一次关闭文件描述符、解除地址映射和释放服务端引用的操作，并记录清理失败日志，不保留回滚重试队列。attach 成功后，客户端临时登记正在建立映射的成员名称；正式映射元数据保存成功或失败回滚结束后移除临时记录。IPC 重连后的资源核对同时上报临时记录和正式映射元数据中的成员名称，由服务端清理未使用的记录。
 
 **接口格式**
 
@@ -696,7 +696,7 @@ int ubsmem_shmem_map_interleaved(void *addr, size_t length, int prot, int flags,
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_unmap
+#### ubsmem_shmem_unmap
 
 **接口功能**
 
@@ -727,7 +727,7 @@ int ubsmem_shmem_unmap(void *local_ptr, size_t length);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_lookup\_cluster\_statistic
+#### ubsmem_lookup_cluster_statistic
 
 **接口功能**
 
@@ -784,14 +784,14 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_faults\_register
+#### ubsmem_shmem_faults_register
 
 **接口功能**
 
 订阅共享内存故障事件，当共享内存发生故障时，会调用注册的事件通知函数。
 
 >[!NOTE] 说明
->用户在调用该接口前，需加入ubse属组，并具备ubse的mem.shm类接口权限，具体配置请参见[UBSE 配置说明](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md)文档。
+>用户在调用该接口前，需加入ubse用户组，并具备ubse的mem.shm类接口权限，具体配置请参见[UBSE配置说明](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md)文档。
 
 **接口格式**
 
@@ -844,14 +844,14 @@ typedef enum {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_local\_nid\_query
+#### ubsmem_local_nid_query
 
 **接口功能**
 
 查询该节点在超节点域中的节点ID。
 
 >[!NOTE] 说明
->用户在调用该接口前，需加入ubse属组，并具备ubse的topo类接口权限，具体配置请参见[UBSE 配置说明](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md)文档。
+>用户在调用该接口前，需加入ubse用户组，并具备ubse的topo类接口权限，具体配置请参见[UBSE 配置说明](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md)文档。
 
 **接口格式**
 
@@ -872,7 +872,7 @@ int ubsmem_local_nid_query(uint32_t* nid);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_ipc\_suspend
+#### ubsmem_shmem_ipc_suspend
 
 **接口功能**
 
@@ -903,7 +903,7 @@ int ubsmem_shmem_ipc_suspend(void);
 |0|操作成功，当前进程的IPC连接已暂停。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_ipc\_resume
+#### ubsmem_shmem_ipc_resume
 
 **接口功能**
 
@@ -934,7 +934,7 @@ int ubsmem_shmem_ipc_resume(void);
 |0|操作成功，当前进程的IPC连接处于正常运行状态。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_set\_ownership
+#### ubsmem_shmem_set_ownership
 
 **接口功能**
 
@@ -958,7 +958,7 @@ int ubsmem_shmem_set_ownership(const char *name, void *start, size_t length, int
 |name|const char *|入参|通过 ubsmem_shmem_allocate 创建的共享内存的名称。|
 |start|void *|入参|由 ubsmem_shmem_map、ubsmem_shmem_map_with_multi_provider 或 ubsmem_shmem_map_interleaved 得到的地址。支持刷新某一段地址的共享内存。|
 |length|size_t|入参|要修改权限/刷新cache的地址范围长度。最小值为内核页的大小，且内存地址需与mmap分配的起始地址保持内核页的大小对齐。|
-|prot|int|入参|内存权限。当前支持的组合值包含：<ul><li>PROT_NONE</li><li>PROT_READ</li><li>PROT_READ\|PROT_WRITE</li></ul>|
+|prot|int|入参|内存权限。当前支持的组合值包含：<ul><li>`PROT_NONE`</li><li>`PROT_READ`</li><li>`PROT_READ \| PROT_WRITE`</li></ul>|
 
 **返回值**
 
@@ -967,7 +967,7 @@ int ubsmem_shmem_set_ownership(const char *name, void *start, size_t length, int
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_lookup
+#### ubsmem_shmem_lookup
 
 **接口功能**
 
@@ -983,7 +983,7 @@ int ubsmem_shmem_lookup(const char *name, ubsmem_shmem_info_t *shm_info);
 
 |参数名|数据类型|参数类型|描述|
 |--|--|--|--|
-|name|const char*|入参|查询的共享内存名称。最大有效长度为64字节（不包括“\0”），仅允许使用大小写字母、数字、“-”和“_”。|
+|name|const char*|入参|查询的共享内存名称。最大有效长度为64字节（不包括“\0”），仅允许使用大小写字母、数字、“.”、“:”、“-”和“_”。|
 |shm_info|ubsmem_shmem_info_t *|出参|对应共享的信息。相关结构体和常量定义如下：<pre class="screen">#define MAX_SHM_NAME_LENGTH 64<br>#define MAX_MEMID_NUM 2048<br><br>typedef struct {<br>    char name[MAX_SHM_NAME_LENGTH + 1];<br>    size_t size;<br>    uint32_t mem_num;<br>    uint64_t mem_unit_size;<br>    uint64_t mem_id_list[MAX_MEMID_NUM];<br>} ubsmem_shmem_info_t;</pre>|
 
 **返回值**
@@ -993,7 +993,7 @@ int ubsmem_shmem_lookup(const char *name, ubsmem_shmem_info_t *shm_info);
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_shmem\_list\_lookup
+#### ubsmem_shmem_list_lookup
 
 **接口功能**
 
@@ -1022,7 +1022,7 @@ int ubsmem_shmem_list_lookup(const char *prefix, ubsmem_shmem_desc_t shm_list[],
 
 ### 内存借用
 
-#### ubsmem\_lease\_malloc
+#### ubsmem_lease_malloc
 
 **接口功能**
 
@@ -1042,9 +1042,9 @@ int ubsmem_lease_malloc(const char *region_name, size_t size, ubsmem_distance_t 
 |参数名|数据类型|参数类型|描述|
 |--|--|--|--|
 |region_name|const char *|入参|共享域名称（默认域为“default”，包含与当前节点全互联的节点）。节点内唯一标识，最大有效长度为47字符（不包括“\0”），仅允许使用大小写字母、数字、“-”和“_”。|
-|size|size_t|入参|申请的内存size。最小4MB，需为4MB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MB，创建共享内存时传入size是4MB，实际上会创建出128MB的共享内存。|
+|size|size_t|入参|申请的内存size。最小4MiB，需为4MiB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MiB，创建共享内存时传入size是4MiB，实际上会创建出128MiB的共享内存。|
 |mem_distance|ubsmem_distance_t|入参|节点连接模式，当前仅支持直连借用，即 `DISTANCE_DIRECT_NODE` 取值为0。|
-|flags|uint64_t|入参|借用的标志信息。如果为0，默认进行FD借用。当前支持以下flags：<ul><li>UBSM_FLAG_MMAP_HUGETLB_PMD：表示以2MB大页粒度进行映射。</li><li>UBSM_FLAG_MALLOC_WITH_NUMA：表示借用以远端NUMA呈现。与UBSM_FLAG_MMAP_HUGETLB_PMD不可同时指定，设置该flag借用最小值为128MB。</li></ul>|
+|flags|uint64_t|入参|借用的标志信息。如果为0，默认进行FD借用。当前支持以下flags：<ul><li>UBSM_FLAG_MMAP_HUGETLB_PMD：表示以2MiB大页粒度进行映射。</li><li>UBSM_FLAG_MALLOC_WITH_NUMA：表示借用以远端NUMA呈现。与UBSM_FLAG_MMAP_HUGETLB_PMD不可同时指定，设置该flag借用最小值为128MiB。</li></ul>|
 |local_ptr|void **|出参|申请后得到的本地地址。|
 
 **返回值**
@@ -1054,7 +1054,7 @@ int ubsmem_lease_malloc(const char *region_name, size_t size, ubsmem_distance_t 
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_lease\_malloc\_with\_location
+#### ubsmem_lease_malloc_with_location
 
 **接口功能**
 
@@ -1071,8 +1071,8 @@ int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_loc, size_t 
 |参数名|数据类型|参数类型|描述|
 |--|--|--|--|
 |src_loc|const ubs_mem_location_t *|入参|指定借出内存节点的信息，包括slot_id、socket_id、numa_id和port_id。|
-|size|size_t|入参|申请的内存size。最小4MB，需为4MB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MB，创建共享内存时传入size是4MB，实际上会创建出128MB的共享内存。|
-|flags|uint64_t|入参|借用的标志信息。如果为0，默认进行FD借用。当前支持以下flags：<ul><li>UBSM_FLAG_MMAP_HUGETLB_PMD：表示以2MB大页粒度进行映射。</li><li>UBSM_FLAG_MALLOC_WITH_NUMA：表示借用以远端NUMA呈现。与UBSM_FLAG_MMAP_HUGETLB_PMD不可同时指定，设置该flag借用最小值为128MB。</li></ul>|
+|size|size_t|入参|申请的内存size。最小4MiB，需为4MiB整数倍，单位为字节。<br>该参数的最小值与南向依赖UBSE中的配置项 [obmm.memory.block.size](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/zh/ubse_configuration_instructions.md) 有关。共享内存以FD的形式进行管理，每个FD管理 `obmm.memory.block.size` 大小的内存。共享内存在导出导入时会以该配置项向上取整对齐。<br>例如：该配置项为128MiB，创建共享内存时传入size是4MiB，实际上会创建出128MiB的共享内存。|
+|flags|uint64_t|入参|借用的标志信息。如果为0，默认进行FD借用。当前支持以下flags：<ul><li>UBSM_FLAG_MMAP_HUGETLB_PMD：表示以2MiB大页粒度进行映射。</li><li>UBSM_FLAG_MALLOC_WITH_NUMA：表示借用以远端NUMA呈现。与UBSM_FLAG_MMAP_HUGETLB_PMD不可同时指定，设置该flag借用最小值为128MiB。</li></ul>|
 |local_ptr|void **|出参|申请后得到的本地地址。|
 
 ubs_mem_location_t 的结构体如下：
@@ -1098,11 +1098,11 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
-#### ubsmem\_lease\_free
+#### ubsmem_lease_free
 
 **接口功能**
 
-释放通过ubsmem\_lease\_malloc、ubsmem\_lease\_malloc\_with\_location申请的内存。
+释放通过ubsmem_lease_malloc、ubsmem_lease_malloc_with_location申请的内存。
 
 **接口格式**
 
@@ -1118,8 +1118,8 @@ int ubsmem_lease_free(void *local_ptr);
 
 >[!NOTE] 说明
 >
->- 若传入的参数不是通过 ubsmem\_lease\_malloc 或 ubsmem\_lease\_malloc\_with\_location 申请的内存（即为无效内存地址），系统将检测并打印告警日志，避免引发系统异常。
->- 若传入的参数是通过 ubsmem\_lease\_malloc 或 ubsmem\_lease\_malloc\_with\_location 申请的内存，无论内存是否成功释放，该虚拟地址都将无法访问。
+>- 若传入的参数不是通过 ubsmem_lease_malloc 或 ubsmem_lease_malloc_with_location 申请的内存（即为无效内存地址），系统将检测并打印告警日志，避免引发系统异常。
+>- 若传入的参数是通过 ubsmem_lease_malloc 或 ubsmem_lease_malloc_with_location 申请的内存，无论内存是否成功释放，该虚拟地址都将无法访问。
 >- 释放该段内存时，UBSM不会主动清除其中的数据，需用户自行处理以确保安全性。
 >- 若传入NULL，则忽略，并返回相应错误码。
 
@@ -1152,7 +1152,7 @@ SDK支持在满足本节所列条件和约束的前提下执行fork。应用须�
 |外部日志回调|保留原回调。|child清除继承的回调；需要时由用户在恢复成功后自行重新注册。|
 |通信会话|parent恢复原会话，不等待子进程恢复或退出。|child以子进程PID建立独立连接。|
 
-#### ubsmem\_fork\_prepare
+#### ubsmem_fork_prepare
 
 **接口功能**
 
@@ -1187,7 +1187,7 @@ int ubsmem_fork_prepare(void);
 |UBSM_ERR_NOT_SUPPORTED|当前SDK或依赖组件不支持执行fork，例如启用SDK性能追踪。|
 |其他非0|准备失败。具体错误码参考[错误码](#错误码)，由原线程调用ubsmem_fork_parent确认或恢复。|
 
-#### ubsmem\_fork\_parent
+#### ubsmem_fork_parent
 
 **接口功能**
 
@@ -1221,7 +1221,7 @@ int ubsmem_fork_parent(void);
 |UBSM_ERR_MEMLIB|SDK未初始化、已finalize或组件恢复状态异常。|
 |其他非0|父恢复失败。具体错误码参考[错误码](#错误码)，由原线程重试恢复或退出。|
 
-#### ubsmem\_fork\_child
+#### ubsmem_fork_child
 
 **接口功能**
 
@@ -1298,7 +1298,7 @@ int ubs_mem_initialize_demo()
 
 ### 内存借用
 
-大数据和数据库场景使用本接口借入远端内存，对远端内存进行读写。
+大数据和数据库场景使用本接口借用远端内存，对远端内存进行读写。
 
 ```C++
 #include <iostream>

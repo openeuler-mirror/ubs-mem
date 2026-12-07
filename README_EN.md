@@ -32,8 +32,8 @@ mockcpp instruction-jump and cache-flush patch.
 
 **Dependency libraries:**
 
-- `numactl-devel`: non-uniform memory access (NUMA) support library
-- `systemd-devel`: systemd service management support library
+- `numactl-devel`: non-uniform memory access (NUMA) support library.
+- `systemd-devel`: systemd service management support library.
 - `libboundscheck`: security function library, providing `/usr/include/securec.h`, including secure C APIs such as `memcpy_s`.
 - `ubs-comm-devel`: UBS communication development package, providing `/usr/include/hcom/hcom_service.h` and HCOM link libraries.
 

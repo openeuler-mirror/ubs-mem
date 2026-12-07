@@ -6,13 +6,15 @@ changefreq: monthly
 
 # 安装部署
 
+本文档介绍UBS Memory的安装部署，涵盖安装前硬件与软件依赖检查、在线与离线安装、ubsmd.conf参数配置、ubsmd启动与状态查看及卸载操作。
+
 ## 安装前准备
 
 **硬件环境**
 
 安装前，需要检查以下硬件配置，如[表1](#table001)所示。
 
-**表 1 <a id="table001"></a>** 硬件环境
+**表1 <a id="table001"></a>** 硬件环境
 
 | 类型 | 配置参考|
 |-----|-----|
@@ -129,7 +131,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
 
     >[!NOTE] 说明
     >
-    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程，需要同步启动其他节点的ubsmd进程。
+    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程时，需要同步启动其他节点的ubsmd进程。
     >- 开启TLS（Transport Layer Security，传输层安全协议）认证功能操作详情可参见[开启TLS认证](ubsm_security_description.md#开启tls认证)，如果不使用该功能，将配置项 `ubsm.server.tls.enable` 设为 `off` 即可。
 
     c. 按“Esc”键，输入 **:wq!**，按“Enter”保存并退出编辑。
@@ -166,6 +168,8 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
 
 ## 卸载UBS Memory
 
+**操作步骤**
+
 1. 使用root用户登录服务器。
 2. 卸载UBS Memory。
 
@@ -173,7 +177,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     dnf remove ubs-mem-shmem
     ```
 
-    >[!CAUTION] 注意
+    >[!TIP] 注意
     >
     >- 卸载会自动停止ubsmd并释放占用的远端内存，因此在卸载ubsmd时，应确保UBSE正常运行且无业务正在进行。
     >- 为了避免权限问题，卸载后用户和用户组ubsmd将会保留。

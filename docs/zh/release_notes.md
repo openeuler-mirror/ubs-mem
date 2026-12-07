@@ -15,7 +15,6 @@
 
 - 硬件及基础软件要求沿用1.1.0版本的配套说明。
 - UBSE客户端及服务端须支持64字节内存对象名称及对应的MMI元数据格式。
-- 多节点共享内存池依赖`ubs_mem_shm_list_with_prefix`接口；配套UBSE缺少该接口时，初始化失败。
 
 ### 版本兼容性说明
 
@@ -47,12 +46,12 @@
 **变更**
 
 - `ubsmem_shmem_unmap`支持解除连续映射及交织映射的多节点共享内存池。
-- `ubsmem_shmem_set_ownership`支持交织映射的分段地址转换；对于NC及ONLY_IMPORT_NC对象，返回参数错误。
+- `ubsmem_shmem_set_ownership`支持交织映射的分段地址转换；对于`UBSM_FLAG_NONCACHE`及`UBSM_FLAG_ONLY_IMPORT_NONCACHE`对象，返回参数错误。
 
 #### 使用约束
 
 - 多提供节点创建接口须显式指定socket平面，不接受`UINT32_MAX`；不支持`UBSM_FLAG_WITH_LOCK`。
-- 提供节点数量范围为2至256，拒绝重复主机名或解析至相同nodeId的配置。各节点容量须按4 MiB对齐。
+- 提供节点数量范围为2至256，拒绝重复主机名或解析至相同nodeId的配置。各节点容量须按4MiB对齐。
 - 交织粒度须满足API文档规定的对齐和整除约束。较小交织粒度会增加VMA数量，映射数量超过
   `vm.max_map_count`限制时可能失败，部署时应按映射规模调整该参数或增大交织粒度。
 - 池删除不具备原子性，部分失败后可根据日志重试；缺失成员记录告警并继续清理。
@@ -72,7 +71,6 @@
 | ---- | ---- |
 | 产品名称 | UBS Memory |
 | 产品版本 | 1.1.0 |
-| 版本类型 | 正式版本 |
 
 #### 相关产品版本配套说明
 
@@ -86,7 +84,7 @@
 
 | 产品名称 | 版本 |
 | --- | --- |
-| OS | 推荐 openEuler 24.03 LTS SP3 或更高版本|
+| OS | 推荐openEuler 24.03 LTS SP3或更高版本|
 | OBMM驱动 | - |
 | GCC | ≥ 10.3.1 |
 | GCC-C++ | ≥ 10.3.1 |
@@ -164,4 +162,4 @@
 |《[安装部署](../zh/ubsm_installation_deployment.md)》|提供UBS Memory的安装、卸载等操作。|
 |《[API接口](../zh/ubsm_api_description.md)》|提供对外的API。|
 |《[配置说明](../zh/ubsm_configuration_description.md)》|提供ubsmd.conf配置文件参数说明。|
-|《[安全说明](../zh/ubsm_security_description.md)》|提供了UBS Memory安全配置相关的内容。|
+|《[安全说明](../zh/ubsm_security_description.md)》|提供UBS Memory安全配置相关的内容。|

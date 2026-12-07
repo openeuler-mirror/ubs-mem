@@ -6,6 +6,8 @@ changefreq: monthly
 
 # 安全管理与加固
 
+本文介绍 UBS Memory 的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。读者可据此理解 ubsmem 的安全边界，并落实基本的加固要求。
+
 ## 信任模型
 
 UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下信任假设：
@@ -24,7 +26,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 在日志管理中请关注如下两点：
 
-- 检查系统是否可以限制单个日志文件的大小。单个日志文件支持2MB\~100MB，生成1\~50个文件。
+- 检查系统是否可以限制单个日志文件的大小。单个日志文件支持2MiB~100MiB，生成1~50个文件。
 - 检查日志空间占满后，是否存在机制进行清理，超过配置的日志文件个数后，会根据生成时间，覆盖最早的日志文件。
 
 ### 漏洞/功能问题修复
@@ -44,11 +46,11 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 #### 防火墙配置
 
-操作系统安装后，若配置普通用户，可以通过在“/etc/login.defs”文件中新增“ALWAYS\_SET\_PATH=yes”配置，防止越权操作。此外，为了防止使用 `su` 命令切换用户时，将当前用户环境变量带入其他环境造成提权，请使用 `su - [user]` 命令进行用户切换，同时在服务器配置文件“/etc/default/su”中增加配置参数“ALWAYS\_SET\_PATH=yes”防止提权。
+操作系统安装后，若配置普通用户，可以通过在“/etc/login.defs”文件中新增“ALWAYS_SET_PATH=yes”配置，防止越权操作。此外，为了防止使用 `su` 命令切换用户时，将当前用户环境变量带入其他环境造成提权，请使用 `su - [user]` 命令进行用户切换，同时在服务器配置文件“/etc/default/su”中增加配置参数“ALWAYS_SET_PATH=yes”防止提权。
 
 #### 设置umask
 
-建议用户将服务器的umask设置为 027\~777，限制文件权限。
+建议用户将服务器的umask设置为027~777，限制文件权限。
 
 以设置umask为027为例，具体操作如下所示：
 
@@ -82,7 +84,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 由于root用户拥有最高权限，出于安全目的，建议取消root用户SSH远程登录服务器的权限，以提升系统安全性。具体操作步骤如下：
 
 1. 登录安装UBS Memory的节点。
-2. 打开“/etc/ssh/sshd\_config”文件。
+2. 打开“/etc/ssh/sshd_config”文件。
 
     ```bash
     vim /etc/ssh/sshd_config
@@ -94,7 +96,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
     PermitRootLogin no
     ```
 
-4. 按“Esc”键，输入**:wq!**，按“Enter”保存并退出编辑。
+4. 按“Esc”键，输入“:wq!”，按“Enter”保存并退出编辑。
 5. 执行命令使配置生效。
 
     ```bash
@@ -113,14 +115,14 @@ echo 2 >/proc/sys/kernel/randomize_va_space
 
 ## 开启TLS认证
 
->[!CAUTION]注意
+>[!TIP] 注意
 >如果关闭TLS认证，会存在较高的网络安全风险。
 
 ### 准备TLS证书
 
-内存池组件不提供数字证书、CA证书、密钥、吊销证书列表文件，需自行准备所列文件，文件权限应为600。
+UBS Memory不提供数字证书、CA证书、密钥、吊销证书列表文件，需自行准备所列文件，文件权限应为600。
 
->[!CAUTION]注意
+>[!TIP] 注意
 >证书安全要求：
 >
 >- 需使用业界公认安全可信的非对称加密算法、密钥长度、Hash算法、证书格式等。
@@ -128,11 +130,11 @@ echo 2 >/proc/sys/kernel/randomize_va_space
 
 ### 使用说明
 
-将ubsmd.conf文件中通信加密和认证选项的`ubsm.server.tls.enable`和`ubsm.lock.tls.enable`参数配置为`on`，再将对应文件的绝对路径填入通信加密和认证选项`ubsm\.server\.tls\.xxx` 和`ubsm\.lock\.tls\.xxx`，即可开启TLS认证。
+将ubsmd.conf文件中通信加密和认证选项的`ubsm.server.tls.enable`和`ubsm.lock.tls.enable`参数配置为`on`，再将对应文件的绝对路径填入通信加密和认证选项`ubsm.server.tls.xxx` 和`ubsm.lock.tls.xxx`，即可开启TLS认证。
 
 `ubsm.server.tls.enable`是CC软锁模块选主的通信TLS开关，`ubsm.lock.tls.enable`是锁操作的TLS通信开关，支持分别配置。
 
-通信加密和认证选项的详情请参见[表 ubsmd.conf配置文件参数说明](./ubsm_configuration_description.md#table003)。
+通信加密和认证选项的详情请参见[表1 ubsmd.conf配置文件参数说明](./ubsm_configuration_description.md#table003)。
 
 ### 加密与解密
 
@@ -144,7 +146,7 @@ echo 2 >/proc/sys/kernel/randomize_va_space
 
 #### 接口格式
 
-```C++
+```cpp
 extern "C" char* DecryptPassword(const char* encrypted_data, size_t encrypted_len, size_t* p_out_len);
 ```
 
@@ -163,10 +165,10 @@ extern "C" char* DecryptPassword(const char* encrypted_data, size_t encrypted_le
 |char*|解密成功。指向通过new char[]分配的明文数据的指针（类型为char*）。该内存将由调用方使用delete[]释放，请勿使用malloc、calloc或栈/静态内存。|
 |NULL|解密失败（如校验错误、密钥不匹配等）。|
 
->[!NOTE]说明
+>[!NOTE] 说明
 >
 >- 尽管函数逻辑可以用C++编写，但必须使用extern "C"链接规范，以避免C++名称修饰（name mangling），确保动态库能正确解析符号。
->- 必须使用 new char[plain\_len] 分配返回缓冲区，因为调用方将使用 delete[] 回收内存。
+>- 必须使用 new char[p_out_len] 分配返回缓冲区，因为调用方将使用 delete[] 回收内存。
 >- 混用 malloc/free 与 new/delete[] 会导致未定义行为（如程序崩溃、内存泄漏等）。
 
 #### 动态库要求
