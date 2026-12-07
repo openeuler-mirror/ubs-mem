@@ -29,6 +29,13 @@ int MockDLockFail()
 {
     return -1;
 }
+static void MockDlockLibraryHandle()
+{
+    static int handle;
+    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&handle)));
+    MOCKER(SystemAdapter::DlClose).stubs().will(returnValue(0));
+}
+
 void MockDlsym(const char *name)
 {
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
@@ -64,9 +71,8 @@ void AddVotingNode()
 TEST_F(DlockTestSuite, TestDLockInitSuccess)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     // when
@@ -78,11 +84,9 @@ TEST_F(DlockTestSuite, TestDLockInitSuccess)
 TEST_F(DlockTestSuite, TestDLockInitSuccess_TLS)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
-    MOCKER(SystemAdapter::DlClose).stubs().will(returnValue(0));
     TestDefaultConfig();
     DLockContext::Instance().GetConfig().enableTls = true;
     // when
@@ -107,8 +111,7 @@ TEST_F(DlockTestSuite, TestDLockInitFail1)
 TEST_F(DlockTestSuite, TestDLockInitFail2)
 {
     // given
-    int mockHandle = 0;
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MockDlsym("dserver_lib_init");
     TestDefaultConfig();
     UbsmLock::Instance().UbsmLockInitSet(true);
@@ -122,9 +125,8 @@ TEST_F(DlockTestSuite, TestDLockInitFail2)
 TEST_F(DlockTestSuite, TestDLockInitFail3)
 {
     // given
-    int mockHandle = 0;
     DLockContext::Instance().GetConfig().isDlockClient = true;
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MockDlsym("dclient_lib_init");
     TestDefaultConfig();
     // when
@@ -136,9 +138,8 @@ TEST_F(DlockTestSuite, TestDLockInitFail3)
 TEST_F(DlockTestSuite, TestDLockInitFail4)
 {
     // given
-    int mockHandle = 0;
     DLockContext::Instance().GetConfig().isDlockClient = true;
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MockDlsym("client_init");
     TestDefaultConfig();
     // when
@@ -195,9 +196,8 @@ TEST_F(DlockTestSuite, TestDLockDeInitFail)
 TEST_F(DlockTestSuite, TestDLockLockSuccess)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
@@ -319,9 +319,8 @@ TEST_F(DlockTestSuite, TestTryLockUses64BitExpiryArithmetic)
 TEST_F(DlockTestSuite, TestDLockLockFail)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
@@ -345,9 +344,8 @@ TEST_F(DlockTestSuite, TestDLockLockFail)
 TEST_F(DlockTestSuite, TestDLockUnLockSuccess)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
@@ -381,9 +379,8 @@ TEST_F(DlockTestSuite, TestDLockUnLockSuccess)
 TEST_F(DlockTestSuite, TestDLockUnLockFail)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
