@@ -34,6 +34,7 @@ using namespace ock::ubsm;
 using namespace ock::ubsm::tracer;
 
 namespace {
+static_assert(MAX_SHM_NAME_BYTES + 1 == sizeof(ubs_mem_shm_desc_t::name));
 constexpr uint64_t MULTINODE_SHM_PAGE_SIZE = 4UL * 1024 * 1024;
 
 bool ValidateNewMemoryNameCapacity(const std::string &name, size_t suffixLength = 0)

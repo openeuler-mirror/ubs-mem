@@ -19,7 +19,7 @@ namespace UT {
 
 // 模拟全局共享内存描述信息列表（静态变量）
 typedef struct {
-    char name[UBS_MEM_MAX_NAME_LENGTH + 1];
+    char name[UBS_MEM_MAX_NAME_LENGTH];
     mode_t mode;
     ubs_mem_shm_desc_t desc;
 } shm_desc_entry_t;
@@ -281,7 +281,7 @@ void delete_mem_desc_by_name(const char *name)
 
 // 全局fd内存描述信息列表
 typedef struct {
-    char name[UBS_MEM_MAX_NAME_LENGTH + 1];
+    char name[UBS_MEM_MAX_NAME_LENGTH];
     mode_t mode;
     ubs_mem_fd_desc_t desc;
 } fd_desc_entry_t;
@@ -368,7 +368,7 @@ int32_t ubs_mem_fd_create_with_candidate(const char *name, uint64_t size, const 
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -382,8 +382,8 @@ int32_t ubs_mem_fd_create_with_candidate(const char *name, uint64_t size, const 
     }
 
     // 模拟生成fd_desc
-    strncpy(fd_desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    fd_desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(fd_desc->name, name, sizeof(fd_desc->name) - 1);
+    fd_desc->name[sizeof(fd_desc->name) - 1] = '\0';
 
     fd_desc->memid_cnt = 1UL;
     fd_desc->memids[0] = 1003UL; // 假设唯一memid
@@ -447,7 +447,7 @@ int32_t ubs_mem_fd_create_with_lender(const char *name, const ubs_mem_fd_owner_t
         return UBS_ERR_TIMED_OUT; // size 为0，构造超时场景
     }
 
-    if ((strlen(name) > UBS_MEM_MAX_NAME_LENGTH) || (lender->lender_size < UBS_MEM_MIN_SIZE)) {
+    if ((strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) || (lender->lender_size < UBS_MEM_MIN_SIZE)) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -456,8 +456,8 @@ int32_t ubs_mem_fd_create_with_lender(const char *name, const ubs_mem_fd_owner_t
     }
 
     // 模拟生成fd_desc
-    strncpy(fd_desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    fd_desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(fd_desc->name, name, sizeof(fd_desc->name) - 1);
+    fd_desc->name[sizeof(fd_desc->name) - 1] = '\0';
 
     fd_desc->memid_cnt = 1UL;
     fd_desc->memids[0] = 1003UL; // 假设唯一memid
@@ -507,7 +507,7 @@ int32_t ubs_mem_fd_permission(const char *name, const ubs_mem_fd_owner_t *owner,
     if (!name || !owner || mode == 0) {
         return UBS_ERR_NULL_POINTER;
     }
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -529,7 +529,7 @@ int32_t ubs_mem_fd_delete(const char *name)
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -544,7 +544,7 @@ int32_t ubs_mem_fd_delete(const char *name)
 
 // 全局numa内存描述信息列表
 typedef struct {
-    char name[UBS_MEM_MAX_NAME_LENGTH + 1];
+    char name[UBS_MEM_MAX_NAME_LENGTH];
     ubs_mem_numa_desc_t desc;
 } numa_desc_entry_t;
 
@@ -608,7 +608,7 @@ int32_t ubs_mem_numa_create(const char *name, uint64_t size, ubs_mem_distance_t 
         return UBS_ERR_NULL_POINTER;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -635,8 +635,8 @@ int32_t ubs_mem_numa_create(const char *name, uint64_t size, ubs_mem_distance_t 
     strcpy(numa_desc->import_node.host_name, "import-node");
 
     // 模拟填充name
-    strncpy(numa_desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    numa_desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(numa_desc->name, name, sizeof(numa_desc->name) - 1);
+    numa_desc->name[sizeof(numa_desc->name) - 1] = '\0';
 
     // 添加到全局列表
     add_numa_desc_to_list(numa_desc);
@@ -654,7 +654,7 @@ int32_t ubs_mem_numa_create_with_candidate(const char *name, uint64_t size, cons
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -680,8 +680,9 @@ int32_t ubs_mem_numa_create_with_candidate(const char *name, uint64_t size, cons
     numa_desc->import_node.socket_id[0] = 0;
     strcpy(numa_desc->import_node.host_name, "import-node");
 
-    strncpy(numa_desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    numa_desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(numa_desc->name, name, sizeof(numa_desc->name) - 1);
+
+    numa_desc->name[sizeof(numa_desc->name) - 1] = '\0';
 
     // 添加到全局列表
     add_numa_desc_to_list(numa_desc);
@@ -699,7 +700,7 @@ int32_t ubs_mem_numa_create_with_lender(const char *name, const ubs_mem_lender_t
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -730,8 +731,9 @@ int32_t ubs_mem_numa_create_with_lender(const char *name, const ubs_mem_lender_t
     numa_desc->import_node.socket_id[0] = 0;
     strcpy(numa_desc->import_node.host_name, "import-node");
 
-    strncpy(numa_desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    numa_desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(numa_desc->name, name, sizeof(numa_desc->name) - 1);
+
+    numa_desc->name[sizeof(numa_desc->name) - 1] = '\0';
 
     // 添加到全局列表
     add_numa_desc_to_list(numa_desc);
@@ -744,7 +746,7 @@ int32_t ubs_mem_numa_get(const char *name, ubs_mem_numa_desc_t *numa_desc)
         return UBS_ERR_NULL_POINTER;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -764,7 +766,7 @@ int32_t ubs_mem_numa_delete(const char *name)
     if (IsNotSupportedName(name)) {
         return UBS_ERR_NOT_SUPPORTED;
     }
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
     if (!is_numa_name_exists(name)) {
@@ -786,7 +788,7 @@ int32_t ubs_mem_shm_create(const char *name, uint64_t size, uint8_t usr_info[32]
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -800,8 +802,8 @@ int32_t ubs_mem_shm_create(const char *name, uint64_t size, uint8_t usr_info[32]
     printf("in ubse_mem_shm_create2\n");
     // 模拟生成共享内存描述信息
     ubs_mem_shm_desc_t *desc = &global_shm_descs[global_shm_desc_count].desc;
-    strncpy(desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(desc->name, name, sizeof(desc->name) - 1);
+    desc->name[sizeof(desc->name) - 1] = '\0';
     desc->mem_size = size;
     desc->unit_size = 1024UL * 1024UL;
     desc->export_node.slot_id = 2UL;
@@ -841,7 +843,7 @@ int32_t ubs_mem_shm_create_with_lender(const char *name, uint8_t usr_info[UBS_ME
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -870,8 +872,8 @@ int32_t ubs_mem_shm_create_with_lender(const char *name, uint8_t usr_info[UBS_ME
     }
     // 模拟生成共享内存描述信息
     ubs_mem_shm_desc_t *desc = &global_shm_descs[global_shm_desc_count].desc;
-    strncpy(desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(desc->name, name, sizeof(desc->name) - 1);
+    desc->name[sizeof(desc->name) - 1] = '\0';
     desc->mem_size = lender->lender_size;
     desc->unit_size = 1024UL * 1024UL;
     desc->export_node.slot_id = 2UL;
@@ -913,7 +915,7 @@ int32_t ubs_mem_shm_create_with_affinity(const char *name, uint64_t size, uint32
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
@@ -931,8 +933,8 @@ int32_t ubs_mem_shm_create_with_affinity(const char *name, uint64_t size, uint32
     printf("in ubse_mem_shm_create2\n");
     // 模拟生成共享内存描述信息
     ubs_mem_shm_desc_t *desc = &global_shm_descs[global_shm_desc_count].desc;
-    strncpy(desc->name, name, UBS_MEM_MAX_NAME_LENGTH);
-    desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+    strncpy(desc->name, name, sizeof(desc->name) - 1);
+    desc->name[sizeof(desc->name) - 1] = '\0';
     desc->mem_size = size;
     desc->unit_size = 1024 * 1024;
     desc->export_node.slot_id = 2;
@@ -967,8 +969,8 @@ void get_shm_desc_basic(const char *name, ubs_mem_shm_desc_t *desc)
     for (uint32_t i = 0; i < global_shm_desc_count; i++) {
         if (strcmp(global_shm_descs[i].name, name) == 0) {
             // 复制基本字段
-            strncpy(desc->name, global_shm_descs[i].desc.name, UBS_MEM_MAX_NAME_LENGTH);
-            desc->name[UBS_MEM_MAX_NAME_LENGTH] = '\0';
+            strncpy(desc->name, global_shm_descs[i].desc.name, sizeof(desc->name) - 1);
+            desc->name[sizeof(desc->name) - 1] = '\0';
             desc->mem_size = global_shm_descs[i].desc.mem_size;
             desc->unit_size = global_shm_descs[i].desc.unit_size;
             desc->export_node = global_shm_descs[i].desc.export_node;
@@ -987,7 +989,7 @@ int32_t ubs_mem_shm_attach(const char *name, const ubs_mem_fd_owner_t *owner, mo
     if (IsNotSupportedName(name)) {
         return UBS_ERR_NOT_SUPPORTED;
     }
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
     if (!is_name_exists(name)) {
@@ -1032,7 +1034,7 @@ int32_t ubs_mem_shm_get(const char *name, ubs_mem_shm_desc_t **shm_desc)
     if (!name || !shm_desc) {
         return UBS_ERR_NULL_POINTER;
     }
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
     if (!is_name_exists(name)) {
@@ -1082,7 +1084,7 @@ int32_t ubs_mem_shm_detach(const char *name)
     if (IsNotSupportedName(name)) {
         return UBS_ERR_NOT_SUPPORTED;
     }
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
     if (!is_name_exists(name)) {
@@ -1102,7 +1104,7 @@ int32_t ubs_mem_shm_delete(const char *name)
         return UBS_ERR_NOT_SUPPORTED;
     }
 
-    if (strlen(name) > UBS_MEM_MAX_NAME_LENGTH) {
+    if (strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 

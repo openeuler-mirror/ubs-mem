@@ -105,6 +105,30 @@ TEST_F(UbsmemShmemAllocateTest, NameTooLong)
               ubsmem_shmem_allocate(longName.c_str(), valid_name.c_str(), valid_size, valid_mode, valid_flags));
 }
 
+TEST_F(UbsmemShmemAllocateTest, NameCapacityIncludesTerminator)
+{
+    MOCKER_CPP(&MxmComIpcClientSend, int (*)(uint16_t, MsgBase *, MsgBase *))
+        .stubs()
+        .will(invoke(MxmShmIpcClientSendStub));
+    MOCKER_CPP(&RackMemShm::UbsMemShmCreate,
+               uint32_t(*)(RackMemShm *, const std::string &, const std::string &, uint64_t, const std::string &,
+                           const SHMRegionDesc &, uint64_t, mode_t))
+        .stubs()
+        .will(returnValue(static_cast<uint32_t>(MXM_OK)));
+    for (const size_t length : {46UL, 47UL}) {
+        const std::string name(length, 'a');
+        EXPECT_EQ(ubsmem_shmem_allocate(valid_region_name.c_str(), name.c_str(), valid_size, valid_mode, valid_flags),
+                  UBSM_OK);
+    }
+    const std::string name(48, 'a');
+    EXPECT_EQ(ubsmem_shmem_allocate(valid_region_name.c_str(), name.c_str(), valid_size, valid_mode, valid_flags),
+              UBSM_ERR_PARAM_INVALID);
+    char unterminated[MAX_SHM_NAME_LENGTH];
+    memset(unterminated, 'a', sizeof(unterminated));
+    EXPECT_EQ(ubsmem_shmem_allocate(valid_region_name.c_str(), unterminated, valid_size, valid_mode, valid_flags),
+              UBSM_ERR_PARAM_INVALID);
+}
+
 TEST_F(UbsmemShmemAllocateTest, FlagsInvalid)
 {
     uint64_t invalid_flags = 0xFFFFFFFF; // 无效的标志
