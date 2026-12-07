@@ -31,7 +31,6 @@ stages:
     jobs:
       pre_commit:
         name: pre-commit
-        if: ${{ inputs.target_branch == 'master' }}
         runs-on: [self-hosted, openeuler, arm, cpu=8]
         timeout-minutes: 30
         container:
@@ -41,7 +40,7 @@ stages:
           - name: Checkout PR merge code
             uses: checkout
             with:
-              ref: ${{ inputs.merge_commit_sha }}
+              ref: refs/merge-requests/${{ env.PR_ID }}/merge
               allow-unsafe-pr-checkout: true
 
           - name: Install pre-commit dependencies
@@ -73,38 +72,16 @@ stages:
             with:
               extra_args: --all-files
 
-          - name: Save result
-            if: ${{ always() }}
-            env:
-              CURRENT_JOB_STATUS: ${{ job.status }}
-            run: |
-              mkdir -p .ci-results
-              if [[ "${CURRENT_JOB_STATUS}" == "success" ]]; then
-                echo "SUCCESS" > .ci-results/pre-commit
-              else
-                echo "FAILED" > .ci-results/pre-commit
-              fi
-
-              echo "pre-commit: ${CURRENT_JOB_STATUS}" >> "${ATOMGIT_STEP_SUMMARY}"
-
-          - name: Upload result
-            if: ${{ always() }}
-            uses: upload-artifact
-            with:
-              name: ci-result-pre-commit
-              path: .ci-results/pre-commit
-              overwrite: true
-
       build_x86_64:
         name: Build_x86-64
-        runs-on: [self-hosted, ubse, x86, cpu=8]
+        runs-on: [self-hosted, openeuler, x86, cpu=2]
         timeout-minutes: 5
 
         steps:
           - name: Checkout PR merge code
             uses: checkout
             with:
-              ref: ${{ inputs.merge_commit_sha }}
+              ref: refs/merge-requests/${{ env.PR_ID }}/merge
               allow-unsafe-pr-checkout: true
 
           - name: Preserve legacy x86_64 status
@@ -113,26 +90,6 @@ stages:
               echo "上游 ubs-mem x86_64 Jenkins Job 仅执行 PR clone/fetch/merge。"
               echo "当前迁移保留历史占位检查，不执行实际 x86_64 编译。"
               echo "x86_64=LEGACY_PLACEHOLDER" >> "${ATOMGIT_STEP_SUMMARY}"
-
-          - name: Save result
-            if: ${{ always() }}
-            env:
-              CURRENT_JOB_STATUS: ${{ job.status }}
-            run: |
-              mkdir -p .ci-results
-              if [[ "${CURRENT_JOB_STATUS}" == "success" ]]; then
-                echo "SUCCESS" > .ci-results/x86_64
-              else
-                echo "FAILED" > .ci-results/x86_64
-              fi
-
-          - name: Upload result
-            if: ${{ always() }}
-            uses: upload-artifact
-            with:
-              name: ci-result-x86-64
-              path: .ci-results/x86_64
-              overwrite: true
 
       build_aarch64:
         name: Build_aarch64
@@ -145,7 +102,7 @@ stages:
           - name: Checkout PR merge code
             uses: checkout
             with:
-              ref: ${{ inputs.merge_commit_sha }}
+              ref: refs/merge-requests/${{ env.PR_ID }}/merge
               allow-unsafe-pr-checkout: true
 
           - name: Configure ubs-comm repository
@@ -189,10 +146,10 @@ stages:
               set -euxo pipefail
 
               sudo dnf install -y \
-                ubs-comm-lib-1.0.3-3.oe2403sp3 \
-                ubs-comm-devel-1.0.3-3.oe2403sp3
+                ubs-comm \
+                ubs-comm-devel
 
-              rpm -q ubs-comm-lib-1.0.3-3.oe2403sp3 ubs-comm-devel-1.0.3-3.oe2403sp3
+              rpm -q ubs-comm ubs-comm-devel
               test -f /usr/include/hcom/capi/hcom_service_c.h
               ldconfig -p | grep libhcom
 
@@ -205,7 +162,6 @@ stages:
               gcc --version
               g++ --version
 
-              # 原 Jenkins 未指定 -t，build.sh 默认构建 Debug。
               bash build.sh
 
               test -d build/debug/output
@@ -216,28 +172,6 @@ stages:
             with:
               name: ubs-mem-build-aarch64
               path: build/debug/output/
-              overwrite: true
-
-          - name: Save result
-            if: ${{ always() }}
-            env:
-              CURRENT_JOB_STATUS: ${{ job.status }}
-            run: |
-              mkdir -p .ci-results
-              if [[ "${CURRENT_JOB_STATUS}" == "success" ]]; then
-                echo "SUCCESS" > .ci-results/aarch64
-              else
-                echo "FAILED" > .ci-results/aarch64
-              fi
-
-              echo "aarch64: ${CURRENT_JOB_STATUS}" >> "${ATOMGIT_STEP_SUMMARY}"
-
-          - name: Upload result
-            if: ${{ always() }}
-            uses: upload-artifact
-            with:
-              name: ci-result-aarch64
-              path: .ci-results/aarch64
               overwrite: true
 
       ut:
@@ -251,7 +185,7 @@ stages:
           - name: Checkout PR merge code
             uses: checkout
             with:
-              ref: ${{ inputs.merge_commit_sha }}
+              ref: refs/merge-requests/${{ env.PR_ID }}/merge
               allow-unsafe-pr-checkout: true
 
           - name: Configure ubs-comm repository
@@ -296,10 +230,10 @@ stages:
               set -euxo pipefail
 
               sudo dnf install -y \
-                ubs-comm-lib-1.0.3-3.oe2403sp3 \
-                ubs-comm-devel-1.0.3-3.oe2403sp3
+                ubs-comm \
+                ubs-comm-devel
 
-              rpm -q ubs-comm-lib-1.0.3-3.oe2403sp3 ubs-comm-devel-1.0.3-3.oe2403sp3
+              rpm -q ubs-comm ubs-comm-devel
               test -f /usr/include/hcom/capi/hcom_service_c.h
               ldconfig -p | grep libhcom
 
@@ -328,26 +262,4 @@ stages:
               path: |
                 test/build/gcover_report/test_detail.xml
                 test/build/gcover_report/
-              overwrite: true
-
-          - name: Save result
-            if: ${{ always() }}
-            env:
-              CURRENT_JOB_STATUS: ${{ job.status }}
-            run: |
-              mkdir -p .ci-results
-              if [[ "${CURRENT_JOB_STATUS}" == "success" ]]; then
-                echo "SUCCESS" > .ci-results/UT
-              else
-                echo "FAILED" > .ci-results/UT
-              fi
-
-              echo "UT: ${CURRENT_JOB_STATUS}" >> "${ATOMGIT_STEP_SUMMARY}"
-
-          - name: Upload result
-            if: ${{ always() }}
-            uses: upload-artifact
-            with:
-              name: ci-result-ut
-              path: .ci-results/UT
               overwrite: true
