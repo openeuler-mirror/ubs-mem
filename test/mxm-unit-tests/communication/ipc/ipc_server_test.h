@@ -22,9 +22,9 @@ public:
 
     void TearDown() override
     {
+        ock::com::ipc::MxmComStopIpcServer();
         GlobalMockObject::verify();
         GlobalMockObject::reset();
-        ock::com::ipc::MxmComStopIpcServer();
         UT::Daemon::DaemonTestCommon::DeleteConf();
         ock::common::Configuration::DestroyInstance();
     };

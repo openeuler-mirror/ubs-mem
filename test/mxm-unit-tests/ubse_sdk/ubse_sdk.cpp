@@ -447,7 +447,8 @@ int32_t ubs_mem_fd_create_with_lender(const char *name, const ubs_mem_fd_owner_t
         return UBS_ERR_TIMED_OUT; // size 为0，构造超时场景
     }
 
-    if ((strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) || (lender->lender_size < UBS_MEM_MIN_SIZE)) {
+    if ((strnlen(name, UBS_MEM_MAX_NAME_LENGTH) == UBS_MEM_MAX_NAME_LENGTH) ||
+        (lender->lender_size < UBS_MEM_MIN_SIZE)) {
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 

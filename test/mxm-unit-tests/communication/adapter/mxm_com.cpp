@@ -19,6 +19,59 @@ void FirstMessageHandler(MxmComMessageCtx &) {}
 
 void SecondMessageHandler(MxmComMessageCtx &) {}
 
+#ifdef UBSM_TEST_HCOM_STUB
+TEST_F(MxmComTestSuite, UnmockedServiceCreationFails)
+{
+    MxmComEngineInfo info;
+    info.SetName("unmocked_hcom");
+    EXPECT_EQ(MxmComEngineManager::CreateEngine(info, nullptr, nullptr), MXM_COM_ERROR_ENGINE_CREATE_FAIL);
+    EXPECT_EQ(MxmComEngineManager::GetEngine(info.GetName()), nullptr);
+}
+
+TEST_F(MxmComTestSuite, StartFailureDoesNotPublishEngine)
+{
+    UBSHcomService service;
+    MOCKER(UBSHcomService::Create).stubs().will(returnValue(&service));
+    MOCKER(UBSHcomService::Destroy).stubs().will(returnValue(0));
+    MxmComEngineInfo info;
+    info.SetName("start_failure");
+    info.SetProtocol(MxmProtocol::TCP);
+    info.SetEngineType(MxmEngineType::CLIENT);
+    info.SetEnableTls(false);
+    EXPECT_EQ(MxmComEngineManager::CreateEngine(info, nullptr, nullptr), MXM_COM_ERROR_ENGINE_START_FAIL);
+    EXPECT_EQ(MxmComEngineManager::GetEngine(info.GetName()), nullptr);
+}
+
+TEST_F(MxmComTestSuite, StopRetriesFailedServiceDestruction)
+{
+    UBSHcomService service;
+    MxmComEngine engine({}, &service, nullptr);
+    MOCKER(UBSHcomService::Destroy).expects(exactly(2)).will(returnValue(-EIO)).then(returnValue(0));
+    EXPECT_EQ(engine.Stop(), -EIO);
+    EXPECT_EQ(engine.Stop(), HOK);
+}
+
+TEST_F(MxmComTestSuite, FailedConnectLeavesChannelMapEmpty)
+{
+    UBSHcomService service;
+    MxmComEngineInfo info;
+    info.SetProtocol(MxmProtocol::TCP);
+    MxmComEngine engine(info, &service, nullptr);
+    MxmComChannelConnectInfo peer;
+    peer.SetRemoteNodeId("127.0.0.1:7201");
+    EXPECT_EQ(engine.CreateChannel(peer, MxmChannelType::NORMAL), MXM_COM_ERROR_CONNECT_TO_PEER_FAIL);
+    EXPECT_FALSE(engine.linkManager.IsChannelExists(peer.GetRemoteNodeId(), MxmChannelType::NORMAL));
+}
+
+TEST_F(MxmComTestSuite, UnmockedChannelCannotSendMessages)
+{
+    UBSHcomChannel channel;
+    UBSHcomResponse response{};
+    EXPECT_EQ(channel.Call({}, response), -ENOSYS);
+    EXPECT_EQ(channel.Reply({0, 0}, {}, nullptr), -ENOSYS);
+}
+#endif
+
 TEST_F(MxmComTestSuite, TestMessageHandlerLookupDoesNotMutateMapAndReturnsCopy)
 {
     MxmComEngineInfo info;
