@@ -53,7 +53,7 @@ stages:
                 git \
                 python3 \
                 python3-pip
-                
+
               if ! command -v python >/dev/null 2>&1; then
                 sudo ln -s "$(command -v python3)" /usr/bin/python
               fi

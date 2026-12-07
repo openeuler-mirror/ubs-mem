@@ -756,7 +756,7 @@ int ubsmem_lookup_cluster_statistic(ubsmem_cluster_info_t* info);
 typedef struct {
   uint32_t slot_id;    // 节点唯一标识，采用slot id，与UBS Engine一致
   uint32_t socket_id;
-  uint32_t numa_id;    
+  uint32_t numa_id;
   uint32_t mem_lend_ratio;  // 池化内存借出比例上限
   uint64_t mem_total;       // 节点内存总量，单位字节
   uint64_t mem_free;        // 内存空闲量，单位字节
