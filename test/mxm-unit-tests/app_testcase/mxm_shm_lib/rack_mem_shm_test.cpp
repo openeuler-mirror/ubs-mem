@@ -20,7 +20,6 @@ class RackMemShmTest : public testing::Test {
 protected:
     void SetUp() override
     {
-        MOCKER_CPP(madvise, int (*)(void *, size_t, int)).stubs().will(returnValue(0));
         validAddr = malloc(4);
     }
 
@@ -1294,7 +1293,6 @@ static int SavePendingUnmapMetadata(ShmMetaDataMgr *, const std::string &, const
 
 static void MockPendingMultiNodeUnmap(size_t chunk)
 {
-    MOCKER_CPP(madvise, int (*)(void *, size_t, int)).stubs().will(returnValue(0));
     pendingUnmapMetadata = MakeInterleavedMetadata(MakeMultiNodeMapResponse(), chunk);
     MOCKER_CPP(&ShmMetaDataMgr::GetNameByAddr, int32_t(*)(ShmMetaDataMgr *, void *, std::string &))
         .stubs()

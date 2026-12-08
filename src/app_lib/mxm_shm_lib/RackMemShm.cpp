@@ -16,7 +16,6 @@
 #include "ubs_mem_def.h"
 #include "ubs_mem.h"
 #include "ShmMetaDataMgr.h"
-#include "fork_resources.h"
 #include "log.h"
 #include "mxm_msg.h"
 #include "obmm.h"
@@ -177,6 +176,24 @@ uint32_t RackMemShmMmapParameterCheck(void *start, size_t mapSize, int prot, int
     return UBSM_OK;
 }
 
+class TemporaryObmmFd {
+public:
+    explicit TemporaryObmmFd(int fd) : fd_(fd)
+    {
+        temporaryObmmFds.fetch_add(1);
+    }
+    ~TemporaryObmmFd()
+    {
+        SystemAdapter::Close(fd_);
+        temporaryObmmFds.fetch_sub(1);
+    }
+    TemporaryObmmFd(const TemporaryObmmFd &) = delete;
+    TemporaryObmmFd &operator=(const TemporaryObmmFd &) = delete;
+
+private:
+    int fd_;
+};
+
 uint32_t RackMemShmMmapByMemID(void *mmapAddr, size_t unitSize, uint64_t mmapCount, std::vector<uint64_t> &memIds,
                                ShmAppMetaData &shmAppMetaData, uint64_t open_flag, int oflag, int prot, int flags)
 {
@@ -196,12 +213,12 @@ uint32_t RackMemShmMmapByMemID(void *mmapAddr, size_t unitSize, uint64_t mmapCou
     }
     for (uint64_t i = 0; i < mmapCount; i++) {
         const int fd = ObmmOpenInternal(memIds[i], open_flag, oflag);
-        TemporaryObmmFd fdGuard(fd);
         DBG_LOGINFO("It is " << i << "th mmap, mem id=" << memIds[i] << ", fd=" << fd << ", open_flag=" << open_flag);
         if (fd < 0) {
             DBG_LOGERROR("Obmm open error fd is " << fd);
             return MXM_ERR_SHM_OBMM_OPEN;
         }
+        TemporaryObmmFd fdGuard(fd);
         auto startAddr = reinterpret_cast<void *>(reinterpret_cast<uint64_t>(mmapAddr) + i * unitSize);
         if (i == mmapCount - 1) {
             size_t tmpLength = shmAppMetaData.mapSize - (mmapCount - 1) * unitSize;
@@ -782,9 +799,6 @@ static uint32_t RevokeLocalShmMapping(void *start, ShmAppMetaData &metadata)
                                                 MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0L);
         if (address == MAP_FAILED) {
             DBG_LOGERROR("Revoking shared memory mapping failed, name=" << metadata.name << ", errno=" << errno);
-            return MXM_ERR_MMAP_VA_FAILED;
-        }
-        if (!DontForkMapping(address, metadata.mapSize)) {
             return MXM_ERR_MMAP_VA_FAILED;
         }
         metadata.SetMappingRevoked(true);

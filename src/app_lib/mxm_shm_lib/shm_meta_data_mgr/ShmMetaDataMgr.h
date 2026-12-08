@@ -13,12 +13,12 @@
 #ifndef MEMORYFABRIC_SHM_META_DATA_MGR_H
 #define MEMORYFABRIC_SHM_META_DATA_MGR_H
 
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <ostream>
 #include <unordered_map>
 #include <utility>
-#include "fork_resources.h"
 #include "mx_shm.h"
 #include "rack_mem_err.h"
 #include "rack_mem_lib_common.h"
@@ -28,6 +28,17 @@ using namespace ock::dagger;
 
 namespace ock::mxmd {
 using namespace ock::ubsm;
+inline std::atomic<unsigned int> temporaryObmmFds{0};
+
+struct MappingSlice {
+    uint64_t memId;
+    void *address;
+    size_t length;
+    off_t deviceOffset;
+    uint64_t openFlags;
+    int accessFlags;
+};
+
 struct ShmAppMetaData {
     std::string name{};
     mem_id memId{INVALID_MEM_ID};
@@ -105,7 +116,6 @@ private:
 class ShmMetaDataMgr {
 public:
     // Only after successful prepare, in the single-threaded child; preserves manager locks.
-    void ForkChildResetNoLock();
     uint32_t Init();
     uint32_t Destroy();
     // Acquire before accessing metadata; operation locks are separate from internal container locks.

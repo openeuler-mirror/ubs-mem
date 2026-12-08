@@ -415,15 +415,5 @@ int32_t ShmMetaDataMgr::UpdateMetaData(const std::string &name, const ShmAppMeta
     return UBSM_OK;
 }
 
-void ShmMetaDataMgr::ForkChildResetNoLock()
-{
-    for (size_t i = 0; i < SEGMENT_COUNT; ++i) {
-        mAppShmInfoMap[i].clear();
-        mAddr2NameMap[i].clear();
-    }
-    mMappedMemoryAddress.clear();
-    mappingInProgressNames_.clear();
-}
-
 } // namespace ock::mxmd
 // ock

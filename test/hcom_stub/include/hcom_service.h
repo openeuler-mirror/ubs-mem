@@ -12,7 +12,6 @@ enum class UBSHcomWorkerMode {};
 enum UBSHcomServiceLBPolicy { NET_ROUND_ROBIN };
 enum class UBSHcomChannelBrokenPolicy { BROKEN_ALL };
 struct UBSHcomServiceOptions {
-    bool enableMemPoolThreadCache{};
     UBSHcomWorkerMode workerGroupMode{};
     uint16_t workerGroupThreadCount{};
     uint32_t maxSendRecvDataSize{};
