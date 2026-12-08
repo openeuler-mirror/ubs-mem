@@ -719,11 +719,15 @@ int32_t UbsmLock::TryReleaseLock(const std::string &name, int32_t lockId)
 
 int32_t UbsmLock::Reinit()
 {
+    static std::mutex reinitMutex;
+    std::lock_guard<std::mutex> guard(reinitMutex);
     DBG_LOGINFO("UbsmLock Reinit, set lock flag false.");
     UbsmLock::Instance().UbsmLockInitSet(false);
-    auto ret = DLockExecutor::GetInstance().InitDLockDlopenLib();
+    auto &executor = DLockExecutor::GetInstance();
+    const bool libraryWasLoaded = executor.IsDLockDlopenLibInitialized();
+    auto ret = executor.InitDLockDlopenLib();
     if (ret != UBSM_OK) {
-        DLockExecutor::GetInstance().DestroyDLockDlopenLib();
+        executor.DestroyDLockDlopenLib();
         DBG_LOGERROR("InitDLockDlopenLib failed, ret: " << ret);
         return ret;
     }
@@ -733,10 +737,24 @@ int32_t UbsmLock::Reinit()
     if (ret != MXM_OK) {
         DBG_LOGINFO("Failed to init tls config of ubsmlock, ret: " << ret);
         DeinitTlsConfig();
-        DLockExecutor::GetInstance().DestroyDLockDlopenLib();
+        executor.DestroyDLockDlopenLib();
         return ret;
     }
 
+    ret = ReinitDlockServices(sslConfig);
+    if (ret != MXM_OK) {
+        DBG_LOGERROR("Failed to reinit DLock services, ret: " << ret);
+        // Keep existing clients and any running server available for recovery retries.
+        if (!libraryWasLoaded && !DLockContext::Instance().IsNeedServerDeinit()) {
+            DBG_LOGINFO("Unloading DLock libraries opened by failed reinit");
+            executor.DestroyDLockDlopenLib();
+        }
+    }
+    return ret;
+}
+
+int32_t UbsmLock::ReinitDlockServices(const struct dlock::ssl_cfg &sslConfig)
+{
     auto &ctx = DLockContext::Instance();
     DBG_LOGINFO("UbsmLock reinit, serverIp: " << ctx.GetConfig().serverIp << ", tls flag: " << sslConfig.ssl_enable);
 

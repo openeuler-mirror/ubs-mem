@@ -214,6 +214,12 @@ static int create_region_check(const char *region_name, size_t size, const ubsme
         return MXM_ERR_PARAM_INVALID;
     }
 
+    const auto length = strnlen(region_name, MAX_REGION_NAME_DESC_LENGTH);
+    if (length == 0 || length >= MAX_REGION_NAME_DESC_LENGTH) {
+        DBG_LOGERROR("Invalid region name length " << length << ", max " << (MAX_REGION_NAME_DESC_LENGTH - 1) << ".");
+        return MXM_ERR_PARAM_INVALID;
+    }
+
     if (strcmp(region_name, "default") == 0) {
         DBG_LOGERROR("Region name 'default' is reserved.");
         return MXM_ERR_REGION_NO_NEEDED;
@@ -223,13 +229,6 @@ static int create_region_check(const char *region_name, size_t size, const ubsme
         DBG_LOGERROR("size or host num is invalid, size=" << size << ", host number=" << reg_attr->host_num
                                                           << ", it should be in (" << MAX_REGION_NODE_NUM << ", "
                                                           << NO_2 << ")");
-        return MXM_ERR_PARAM_INVALID;
-    }
-
-    auto length = strnlen(region_name, MAX_REGION_NAME_DESC_LENGTH);
-    if (length == 0 || length >= MAX_REGION_NAME_DESC_LENGTH) {
-        DBG_LOGERROR("region name(" << region_name << ") length(" << length << ") is 0 or over limit ("
-                                    << MAX_REGION_NAME_DESC_LENGTH << ").");
         return MXM_ERR_PARAM_INVALID;
     }
 
@@ -777,16 +776,16 @@ uint32_t ubsmem_destroy_region_impl(const char *region_name)
         return MXM_ERR_PARAM_INVALID;
     }
 
-    if (strcmp(region_name, "default") == 0) {
-        DBG_LOGERROR("Region name 'default' is reserved.");
-        return MXM_ERR_REGION_NO_NEEDED;
-    }
-
-    auto length = strnlen(region_name, MAX_REGION_NAME_DESC_LENGTH);
+    const auto length = strnlen(region_name, MAX_REGION_NAME_DESC_LENGTH);
     if (length == 0 || length >= MAX_REGION_NAME_DESC_LENGTH) {
         DBG_LOGERROR("region_name length(" << length << ") is 0 or over limit (" << MAX_REGION_NAME_DESC_LENGTH
                                            << ").");
         return MXM_ERR_PARAM_INVALID;
+    }
+
+    if (strcmp(region_name, "default") == 0) {
+        DBG_LOGERROR("Region name 'default' is reserved.");
+        return MXM_ERR_REGION_NO_NEEDED;
     }
 
     if (RackMemLib::GetInstance().StartRackMem() != 0) {
