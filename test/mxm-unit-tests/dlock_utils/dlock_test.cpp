@@ -4,7 +4,12 @@
 
 #include "dlock_test.h"
 #include <dlfcn.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#define private public
 #include "dlock_utils/ubsm_lock.h"
+#undef private
 #include "system_adapter.h"
 
 using namespace ock::dlock_utils;
@@ -24,6 +29,13 @@ int MockDLockFail()
 {
     return -1;
 }
+static void MockDlockLibraryHandle()
+{
+    static int handle;
+    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&handle)));
+    MOCKER(SystemAdapter::DlClose).stubs().will(returnValue(0));
+}
+
 void MockDlsym(const char *name)
 {
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
@@ -45,12 +57,22 @@ void TestDefaultConfig()
     ctx.GetConfig().dlockClientNum = 1;
 }
 
+void AddVotingNode()
+{
+    ock::rpc::NetRpcConfig::GetInstance().SetLocalNode(std::make_pair("1.2.3.4", 1234));
+    ock::zendiscovery::ZenDiscovery::GetInstance()->nodes_.insert_or_assign(
+        "1.2.3.4:1234", ock::rpc::ClusterNode{.id = "1.2.3.4:1234",
+                                              .ip = "1.2.3.4",
+                                              .port = 1234,
+                                              .isActive = true,
+                                              .type = ock::rpc::NodeType::VOTING_ONLY_NODE});
+}
+
 TEST_F(DlockTestSuite, TestDLockInitSuccess)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     // when
@@ -62,11 +84,9 @@ TEST_F(DlockTestSuite, TestDLockInitSuccess)
 TEST_F(DlockTestSuite, TestDLockInitSuccess_TLS)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
-    MOCKER(SystemAdapter::DlClose).stubs().will(returnValue(0));
     TestDefaultConfig();
     DLockContext::Instance().GetConfig().enableTls = true;
     // when
@@ -91,22 +111,22 @@ TEST_F(DlockTestSuite, TestDLockInitFail1)
 TEST_F(DlockTestSuite, TestDLockInitFail2)
 {
     // given
-    int mockHandle = 0;
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MockDlsym("dserver_lib_init");
     TestDefaultConfig();
+    UbsmLock::Instance().UbsmLockInitSet(true);
     // when
     auto ret = UbsmLock::Instance().Init();
     // then
     ASSERT_NE(ret, dlock::DLOCK_SUCCESS);
+    ASSERT_FALSE(UbsmLock::Instance().IsUbsmLockInit());
 }
 
 TEST_F(DlockTestSuite, TestDLockInitFail3)
 {
     // given
-    int mockHandle = 0;
     DLockContext::Instance().GetConfig().isDlockClient = true;
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MockDlsym("dclient_lib_init");
     TestDefaultConfig();
     // when
@@ -118,9 +138,8 @@ TEST_F(DlockTestSuite, TestDLockInitFail3)
 TEST_F(DlockTestSuite, TestDLockInitFail4)
 {
     // given
-    int mockHandle = 0;
     DLockContext::Instance().GetConfig().isDlockClient = true;
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MockDlsym("client_init");
     TestDefaultConfig();
     // when
@@ -177,9 +196,8 @@ TEST_F(DlockTestSuite, TestDLockDeInitFail)
 TEST_F(DlockTestSuite, TestDLockLockSuccess)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
@@ -193,13 +211,7 @@ TEST_F(DlockTestSuite, TestDLockLockSuccess)
                                                        void *result) -> int {
         return dlock::DLOCK_SUCCESS;
     };
-    ock::rpc::NetRpcConfig::GetInstance().SetLocalNode(std::make_pair("1.2.3.4", 1234));
-    ock::zendiscovery::ZenDiscovery::GetInstance()->nodes_.emplace(
-        "1.2.3.4:1234", ock::rpc::ClusterNode{.id = "1.2.3.4:1234",
-                                              .ip = "1.2.3.4",
-                                              .port = 1234,
-                                              .isActive = true,
-                                              .type = ock::rpc::NodeType::VOTING_ONLY_NODE});
+    AddVotingNode();
 
     ock::dlock_utils::LockUdsInfo info;
     info.pid = 0;
@@ -211,16 +223,109 @@ TEST_F(DlockTestSuite, TestDLockLockSuccess)
     ASSERT_EQ(ret, UBSM_OK);
 }
 
+namespace {
+int g_clientInitCalls = 0;
+int g_clientDeinitCalls = 0;
+
+int InitOneClientThenFail(int *clientId, const char *serverIp)
+{
+    (void)serverIp;
+    if (g_clientInitCalls++ == 0) {
+        *clientId = 7;
+        return dlock::DLOCK_SUCCESS;
+    }
+    return dlock::DLOCK_FAIL;
+}
+
+int CountClientDeinit(int clientId)
+{
+    EXPECT_EQ(clientId, 7);
+    ++g_clientDeinitCalls;
+    return dlock::DLOCK_SUCCESS;
+}
+} // namespace
+
+TEST_F(DlockTestSuite, TestInitDlockClientFailureClearsCreatedClients)
+{
+    auto &ctx = DLockContext::Instance();
+    auto &exec = DLockExecutor::GetInstance();
+    const auto oldClientInit = exec.DLockClientInitFunc;
+    const auto oldClientDeinit = exec.DLockClientDeInitFunc;
+    const auto oldClientNum = ctx.GetConfig().dlockClientNum;
+    exec.DLockClientDeInitFunc = [](int clientId) -> int {
+        return dlock::DLOCK_SUCCESS;
+    };
+    ctx.UnInitDlockClient();
+    ctx.GetConfig().serverIp = IP_MOCK;
+    ctx.GetConfig().dlockClientNum = 2;
+    g_clientInitCalls = 0;
+    g_clientDeinitCalls = 0;
+    exec.DLockClientInitFunc = InitOneClientThenFail;
+    exec.DLockClientDeInitFunc = CountClientDeinit;
+
+    EXPECT_NE(ctx.InitDlockClient(), UBSM_OK);
+    EXPECT_EQ(g_clientDeinitCalls, 1);
+    EXPECT_TRUE(ctx.GetDlockClientList().empty());
+    exec.DLockClientInitFunc = oldClientInit;
+    exec.DLockClientDeInitFunc = oldClientDeinit;
+    ctx.GetConfig().dlockClientNum = oldClientNum;
+}
+
+TEST_F(DlockTestSuite, TestCleanupThreadWaitsWhileLockServiceIsNotReady)
+{
+    std::atomic_bool exited{false};
+    const bool wasInitialized = UbsmLock::Instance().IsUbsmLockInit();
+    UbsmLock::isCleanupThreadRunning.store(false);
+    if (UbsmLock::cleanupThread.joinable()) {
+        UbsmLock::cleanupThread.join();
+    }
+    UbsmLock::Instance().UbsmLockInitSet(false);
+    UbsmLock::isCleanupThreadRunning.store(true);
+    std::thread cleanup([&exited] {
+        UbsmLock::CleanupExpiredLocksThread();
+        exited.store(true);
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    EXPECT_FALSE(exited.load());
+    UbsmLock::isCleanupThreadRunning.store(false);
+    cleanup.join();
+    UbsmLock::Instance().UbsmLockInitSet(wasInitialized);
+}
+
+TEST_F(DlockTestSuite, TestTryLockUses64BitExpiryArithmetic)
+{
+    auto &ctx = DLockContext::Instance();
+    const auto oldExpireTime = ctx.GetConfig().lockExpireTime;
+    const auto oldTryLock = DLockExecutor::GetInstance().DLockTryLockFunc;
+    ctx.GetConfig().lockExpireTime = 5000;
+    ClientDesc client(1);
+    client.SetLockId("lock", 2);
+    DLockExecutor::GetInstance().DLockTryLockFunc = [](int clientId, const dlock::lock_request *req,
+                                                       void *result) -> int {
+        (void)clientId;
+        (void)req;
+        (void)result;
+        return dlock::DLOCK_SUCCESS;
+    };
+    LockUdsInfo info{1, 2, 3, 0};
+
+    ASSERT_EQ(UbsmLock::Instance().TryLock("lock", &client, false, info), MXM_OK);
+    EXPECT_GT(info.validTime, ock::dagger::Monotonic::TimeUs() + 4000000000ULL);
+    DLockExecutor::GetInstance().DLockTryLockFunc = oldTryLock;
+    ctx.GetConfig().lockExpireTime = oldExpireTime;
+}
+
 TEST_F(DlockTestSuite, TestDLockLockFail)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
     ASSERT_EQ(UBSM_OK, ret);
+    AddVotingNode();
     std::string name = "lock1";
     DLockExecutor::GetInstance().DLockClientGetLockFunc = [](int clientId, const struct dlock::lock_desc *desc,
                                                              int *lockId) -> int {
@@ -239,13 +344,13 @@ TEST_F(DlockTestSuite, TestDLockLockFail)
 TEST_F(DlockTestSuite, TestDLockUnLockSuccess)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
     ASSERT_EQ(UBSM_OK, ret);
+    AddVotingNode();
     std::string name = "lock2";
     DLockExecutor::GetInstance().DLockClientGetLockFunc = [](int clientId, const struct dlock::lock_desc *desc,
                                                              int *lockId) -> int {
@@ -274,13 +379,13 @@ TEST_F(DlockTestSuite, TestDLockUnLockSuccess)
 TEST_F(DlockTestSuite, TestDLockUnLockFail)
 {
     // given
-    int mockHandle = 0;
     void *mockFunc = reinterpret_cast<void *>(MockDLockSuccess);
-    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MockDlockLibraryHandle();
     MOCKER(SystemAdapter::DlSym).stubs().with(any(), any()).will(returnValue(mockFunc));
     TestDefaultConfig();
     auto ret = UbsmLock::Instance().Init();
     ASSERT_EQ(UBSM_OK, ret);
+    AddVotingNode();
     std::string name = "lock3";
     DLockExecutor::GetInstance().DLockClientGetLockFunc = [](int clientId, const struct dlock::lock_desc *desc,
                                                              int *lockId) -> int {

@@ -1,5 +1,9 @@
 # ubs-mem
 
+<p>
+  English | <a href="./README.md">简体中文</a>
+</p>
+
 ## Overview
 
 Unified Bus Service Core Memory (UBS Memory) provides advanced memory services on supernodes based on UB hardware capabilities, enabling memory borrowing, sharing, and caching across supernodes.
@@ -53,6 +57,64 @@ git clone https://gitcode.com/openeuler/ubs-mem.git
 cd ubs-mem
 ```
 
+## Container Development
+
+Choose either of the following methods to prepare the containerized development environment.
+
+### Option 1: Use the Prebuilt Image
+
+The project provides a prebuilt multi-architecture development image based on openEuler 24.03 LTS SP3, with support
+for x86_64 and aarch64. The image includes the dependencies required to build the project and run its unit tests.
+
+```shell
+docker pull swr.cn-north-4.myhuaweicloud.com/ubscore/ubs-mem:oe2403-sp3-multiarch
+```
+
+From the repository root, mount the source tree and start the container:
+
+```shell
+docker run --rm -it \
+    -v "$(pwd):/workspaces/ubs-mem" \
+    -w /workspaces/ubs-mem \
+    swr.cn-north-4.myhuaweicloud.com/ubscore/ubs-mem:oe2403-sp3-multiarch bash
+```
+
+### Option 2: Build Locally from the Dockerfile
+
+The repository provides `.devcontainer/Dockerfile` for building a development image that includes the dependencies
+required for project builds, unit tests, and pre-commit checks. After installing and starting Docker, build the image
+from the repository root. The repository root must be the build context so that the Dockerfile can read
+`.devcontainer/requirements.txt`:
+
+```shell
+docker build -f .devcontainer/Dockerfile -t ubs-mem-dev .
+```
+
+Mount the source tree at the image's predefined working directory and start the container:
+
+```shell
+docker run --rm -it \
+    -v "$(pwd):/workspaces/ubs-mem" \
+    ubs-mem-dev bash
+```
+
+After completing either option, run the following commands inside the container to build the project or execute the
+unit tests:
+
+```shell
+# Build the project.
+sh build.sh -t release
+
+# Run all unit tests. The test submodules are initialized automatically on the first run.
+cd test
+sh run_dt.sh
+```
+
+Alternatively, open the repository with the VS Code Dev Containers extension and select **Reopen in Container**.
+This uses `.devcontainer/devcontainer.json` to build the image, initialize the Git submodules, run a CMake configure
+check, and install the pre-commit hook automatically. Creating the container and initializing the submodules for the
+first time requires access to the package repositories and the repositories configured in `.gitmodules`.
+
 ## Build the Project
 
 The repository provides the unified `build.sh` script. Use `-t` to select a direct build type such as debug or
@@ -86,11 +148,17 @@ with `-p`. RPM packages are written to `build/rpm`.
 
 ```text
 .
-├── build   // Stores script files used in the project.
-├── doc       // Stores project documents, such as the code architecture design.
-├── src       // Stores the source code for implementing project functions. Only this directory is involved in package building.
-├── test      // Stores the UT and DTFuzz files of the project.
-└── build.sh  // Unified build entrance.
+├── .devcontainer/  // Container development environment configuration.
+├── 3rdparty/       // Third-party interfaces and dependencies.
+├── cmake/          // CMake build, dependency, and packaging configuration.
+├── docs/           // Installation, API, configuration, security, and feature design documents.
+├── example/        // Shared-memory usage example.
+├── script/         // RPM/DEB packaging scripts, service configuration, and systemd unit files.
+├── src/            // Daemon and SDK implementation sources and headers.
+├── test/           // Unit tests, fuzz tests, and test scripts.
+├── CMakeLists.txt  // Top-level CMake build entry point.
+├── build.sh        // Unified build script entry point.
+└── ubs-mem.spec    // RPM package specification.
 ```
 
 ## Developer Testing
@@ -126,9 +194,9 @@ report is written to `test/build/gcovr_report/index.html`.
 ## Instruction
 
 - **Installation and Deployment**
-    For details about the installation and deployment, see [Installation and Deployment](docs/zh/installation_deployment.md).
+    For details about the installation and deployment, see [Installation and Deployment](docs/zh/ubsm_installation_deployment.md).
 - **API Reference**
-    For details about the API, see [API Description](docs/zh/api_description.md).
+    For details about the API, see [API Description](docs/zh/ubsm_api_description.md).
     The shared-memory and memory-borrowing examples require UB hardware, UBS Engine, and a deployed ubsmd service;
     they are not standalone examples for an environment without the required hardware.
 - **Shared-memory example**
@@ -142,3 +210,7 @@ ubs-mem uses the Mulan V2 license.
 ## How to Contribute
 
 Read the [contribution guide](CONTRIBUTING.md) to learn how to contribute to the project.
+
+## Description
+
+This open-source project is not a Huawei product. Huawei offers only limited support.

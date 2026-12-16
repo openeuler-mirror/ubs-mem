@@ -13,7 +13,9 @@
 #ifndef MEMORYFABRIC_SHM_META_DATA_MGR_H
 #define MEMORYFABRIC_SHM_META_DATA_MGR_H
 
+#include <atomic>
 #include <cstring>
+#include <mutex>
 #include <ostream>
 #include <unordered_map>
 #include <utility>
@@ -26,20 +28,39 @@ using namespace ock::dagger;
 
 namespace ock::mxmd {
 using namespace ock::ubsm;
+inline std::atomic<unsigned int> temporaryObmmFds{0};
+
+struct MappingSlice {
+    uint64_t memId;
+    void *address;
+    size_t length;
+    off_t deviceOffset;
+    uint64_t openFlags;
+    int accessFlags;
+};
+
 struct ShmAppMetaData {
     std::string name{};
-    int fd{INVALID_MEM_FD};
     mem_id memId{INVALID_MEM_ID};
     void *addr{nullptr};
     size_t mapSize{0}; // unmap的时候需要检查和map的大小
     size_t unitSize{0};
     std::vector<mem_id> memIds{};
-    std::vector<int> fds{};
+    std::vector<MappingSlice> slices{};
+    // Non-empty for multi-node mappings; all group vectors follow provider order.
+    std::vector<std::vector<uint64_t>> groupMemIds{};
+    std::vector<uint64_t> groupSizes{};
+    std::vector<uint64_t> groupFlags{};
+    size_t interleaveSize{}; // Zero means consecutive provider mappings.
+    bool detachCompleted{};  // Server references released; retries skip IPC.
+    bool addressReleased{};  // Address released; metadata retries must not touch the address.
+    // Consecutive mappings only; interleaved segments are derived from groupSizes/unitSize/interleaveSize.
     std::vector<std::pair<void *, size_t>> addrs{};
     ShmOwnStatus ownStatuss; // 共享内存读写权限
-    uint64_t flag{};
+    uint64_t flag{};         // Original creation flags for multi-node pools; groupFlags holds effective open flags.
     uint64_t oflag{};
     int isLocked{0};
+    ShmOwnStatus lockedStatus{ShmOwnStatus::UNACCESS};
     ShmAppMetaData() = default;
 
     ShmAppMetaData(std::string name, const std::vector<mem_id> &memIdIn, void *const addr, const size_t mapSize,
@@ -53,22 +74,14 @@ struct ShmAppMetaData {
     {
     }
 
-    [[nodiscard]] bool GetHasUnmapped() const
+    [[nodiscard]] bool IsMappingRevoked() const
     {
-        return hasUnmapped_;
+        return mappingRevoked_;
     }
 
-    [[nodiscard]] bool GetisLockAddress() const
+    void SetMappingRevoked(bool val)
     {
-        return isLockAddress_;
-    }
-    void SetisLockAddress(bool val)
-    {
-        isLockAddress_ = val;
-    }
-    void SetHasUnmapped(bool val)
-    {
-        hasUnmapped_ = val;
+        mappingRevoked_ = val;
     }
     void SetUnitSize(size_t unitSizeIn)
     {
@@ -78,10 +91,6 @@ struct ShmAppMetaData {
     {
         oflag = oflagPar;
     }
-    void AddFds(const int fdIn)
-    {
-        fds.push_back(fdIn);
-    };
     void AddAddr(void *addrIn, size_t length)
     {
         addrs.push_back({addrIn, length});
@@ -95,36 +104,27 @@ struct ShmAppMetaData {
             }
         }
     }
-    inline void CloseAllFd()
-    {
-        for (auto &item : fds) {
-            if (item == -1) {
-                continue;
-            }
-            if (ubsm::SystemAdapter::Close(item) == -1) {
-                DBG_LOGWARN("Close fd " << item << " failed, error=" << strerror(errno));
-            } else {
-                item = -1;
-            };
-        }
-    }
-
     friend std::ostream &operator<<(std::ostream &os, const ShmAppMetaData &obj)
     {
-        return os << "name: " << obj.name << " fd: " << obj.fd << " memId: " << obj.memId
-                  << " unitSize:" << obj.unitSize;
+        return os << "name: " << obj.name << " memId: " << obj.memId << " unitSize:" << obj.unitSize;
     }
 
 private:
-    bool hasUnmapped_{false};
-    bool isLockAddress_{false};
+    bool mappingRevoked_{false}; // Device mapping replaced by an anonymous reservation; address still occupied.
 };
 
 class ShmMetaDataMgr {
 public:
+    // Only after successful prepare, in the single-threaded child; preserves manager locks.
     uint32_t Init();
     uint32_t Destroy();
+    // Acquire before accessing metadata; operation locks are separate from internal container locks.
+    [[nodiscard]] std::unique_lock<std::mutex> LockMeta(const std::string &name)
+    {
+        return std::unique_lock<std::mutex>(mOperationLocks[StrToSegment(name)]);
+    }
     void *GetAddr(const std::string &name);
+    int32_t GetNameByAddr(void *start, std::string &name);
     uint32_t AddMetaData(const std::string &name, void *mAddr, ShmAppMetaData &shmAppMetaData);
     int32_t UpdateMetaData(const std::string &name, const ShmAppMetaData &shmAppMetaData);
     // 检查start已经被map过，传入的mapsize必须是map时传入的大小，unmap size必须等于map的大小
@@ -147,12 +147,12 @@ public:
         return ptrHash(const_cast<void *>(ptr)) % SEGMENT_COUNT;
     }
 
-    int32_t SetMetaHasUnmapped(const std::string &name, bool val);
-    int32_t SetMetaIsLockAddress(const std::string &name, bool val);
-    bool GetMetaHasUnmapped(const std::string &name);
-    bool GetMetaIsLockAddress(const std::string &name);
+    int32_t SetMetaMappingRevoked(const std::string &name, bool val);
+    bool IsMetaMappingRevoked(const std::string &name);
 
     uint32_t GetAllUsedMemoryNames(std::vector<std::string> &names);
+    uint32_t AddMappingInProgressNames(const std::vector<std::string> &names);
+    void RemoveMappingInProgressNames(const std::vector<std::string> &names);
 
     bool HasOverlapWithKnownVmas(uintptr_t start, uintptr_t end);
 
@@ -171,10 +171,13 @@ public:
     ShmMetaDataMgr &operator=(ShmMetaDataMgr &&other) noexcept = delete;
 
 private:
+    std::mutex mappingInProgressMutex_;
+    std::vector<std::string> mappingInProgressNames_;
     static constexpr int SEGMENT_COUNT{4};
     std::hash<std::string> strHash{};
     std::hash<void *> ptrHash{};
     Lock mNameLock[SEGMENT_COUNT]{};
+    std::mutex mOperationLocks[SEGMENT_COUNT]{};
     Lock mPtrLock[SEGMENT_COUNT]{};
     ReadWriteLock mVmasLock{};
     // 不支持name多次map

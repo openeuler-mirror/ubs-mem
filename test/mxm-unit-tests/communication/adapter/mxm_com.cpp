@@ -3,6 +3,7 @@
  */
 #include "mxm_com.h"
 #include <sys/socket.h>
+#include <limits>
 #ifdef DEBUG_MEM_UT
 #define private public
 #define protected public
@@ -13,6 +14,123 @@
 
 namespace UT {
 using namespace ock::com;
+
+void FirstMessageHandler(MxmComMessageCtx &) {}
+
+void SecondMessageHandler(MxmComMessageCtx &) {}
+
+#ifdef UBSM_TEST_HCOM_STUB
+TEST_F(MxmComTestSuite, UnmockedServiceCreationFails)
+{
+    MxmComEngineInfo info;
+    info.SetName("unmocked_hcom");
+    EXPECT_EQ(MxmComEngineManager::CreateEngine(info, nullptr, nullptr), MXM_COM_ERROR_ENGINE_CREATE_FAIL);
+    EXPECT_EQ(MxmComEngineManager::GetEngine(info.GetName()), nullptr);
+}
+
+TEST_F(MxmComTestSuite, StartFailureDoesNotPublishEngine)
+{
+    UBSHcomService service;
+    MOCKER(UBSHcomService::Create).stubs().will(returnValue(&service));
+    MOCKER(UBSHcomService::Destroy).stubs().will(returnValue(0));
+    MxmComEngineInfo info;
+    info.SetName("start_failure");
+    info.SetProtocol(MxmProtocol::TCP);
+    info.SetEngineType(MxmEngineType::CLIENT);
+    info.SetEnableTls(false);
+    EXPECT_EQ(MxmComEngineManager::CreateEngine(info, nullptr, nullptr), MXM_COM_ERROR_ENGINE_START_FAIL);
+    EXPECT_EQ(MxmComEngineManager::GetEngine(info.GetName()), nullptr);
+}
+
+TEST_F(MxmComTestSuite, StopRetriesFailedServiceDestruction)
+{
+    UBSHcomService service;
+    MxmComEngine engine({}, &service, nullptr);
+    MOCKER(UBSHcomService::Destroy).expects(exactly(2)).will(returnValue(-EIO)).then(returnValue(0));
+    EXPECT_EQ(engine.Stop(), -EIO);
+    EXPECT_EQ(engine.Stop(), HOK);
+}
+
+TEST_F(MxmComTestSuite, FailedConnectLeavesChannelMapEmpty)
+{
+    UBSHcomService service;
+    MxmComEngineInfo info;
+    info.SetProtocol(MxmProtocol::TCP);
+    MxmComEngine engine(info, &service, nullptr);
+    MxmComChannelConnectInfo peer;
+    peer.SetRemoteNodeId("127.0.0.1:7201");
+    EXPECT_EQ(engine.CreateChannel(peer, MxmChannelType::NORMAL), MXM_COM_ERROR_CONNECT_TO_PEER_FAIL);
+    EXPECT_FALSE(engine.linkManager.IsChannelExists(peer.GetRemoteNodeId(), MxmChannelType::NORMAL));
+}
+
+TEST_F(MxmComTestSuite, UnmockedChannelCannotSendMessages)
+{
+    UBSHcomChannel channel;
+    UBSHcomResponse response{};
+    EXPECT_EQ(channel.Call({}, response), -ENOSYS);
+    EXPECT_EQ(channel.Reply({0, 0}, {}, nullptr), -ENOSYS);
+}
+#endif
+
+TEST_F(MxmComTestSuite, TestMessageHandlerLookupDoesNotMutateMapAndReturnsCopy)
+{
+    MxmComEngineInfo info;
+    MxmComLinkStateNotify notify = [](const MxmComEngineInfo &, const std::string &, uint64_t, MxmLinkState) {
+    };
+    MxmComEngine engine(info, nullptr, notify);
+
+    EXPECT_EQ(engine.GetMessageHandler(1, 1).handler, nullptr);
+    EXPECT_TRUE(engine.handlerMap.empty());
+
+    MxmComMsgHandler first{1, 1, FirstMessageHandler};
+    ASSERT_EQ(engine.RegMxmComMsgHandler(first), HOK);
+    auto savedHandler = engine.GetMessageHandler(1, 1);
+
+    MxmComMsgHandler second{1, 1, SecondMessageHandler};
+    ASSERT_EQ(engine.RegMxmComMsgHandler(second), HOK);
+    EXPECT_EQ(savedHandler.handler, FirstMessageHandler);
+    EXPECT_EQ(engine.GetMessageHandler(1, 1).handler, SecondMessageHandler);
+}
+
+TEST_F(MxmComTestSuite, TestRemoveChannelByChannelIdRemovesBothIndexes)
+{
+    MxmComLinkManager manager;
+    MxmComChannelConnectInfo connectInfo;
+    connectInfo.SetRemoteNodeId("remote");
+    MxmComChannelInfo channelInfo;
+    channelInfo.SetConnectInfo(connectInfo);
+    channelInfo.SetChannelType(MxmChannelType::NORMAL);
+    manager.nodeChannelMap["remote"][MxmChannelType::NORMAL] = channelInfo;
+    manager.channelIdMap[42] = channelInfo;
+
+    manager.RemoveChannelByChannelId(42, nullptr);
+
+    EXPECT_TRUE(manager.nodeChannelMap.empty());
+    EXPECT_TRUE(manager.channelIdMap.empty());
+}
+
+TEST_F(MxmComTestSuite, TestChannelQueriesAllowConcurrentReaders)
+{
+    MxmComLinkManager manager;
+    MxmComChannelConnectInfo connectInfo;
+    connectInfo.SetRemoteNodeId("remote");
+    MxmComChannelInfo channelInfo;
+    channelInfo.SetConnectInfo(connectInfo);
+    channelInfo.SetChannelType(MxmChannelType::NORMAL);
+    manager.nodeChannelMap["remote"][MxmChannelType::NORMAL] = channelInfo;
+    manager.channelIdMap[42] = channelInfo;
+
+    ReadLocker<ReadWriteLock> channelLockGuard(&manager.channelLock_);
+    bool queriesSucceeded = false;
+    std::thread reader([&]() {
+        MxmComChannelInfo result;
+        queriesSucceeded = manager.GetChannelByChannelId(42, result) == HOK &&
+                           manager.GetChannelByRemoteNodeId("remote", MxmChannelType::NORMAL, result) == HOK &&
+                           manager.IsChannelExists("remote", MxmChannelType::NORMAL) && !manager.IsStopped();
+    });
+    reader.join();
+    EXPECT_TRUE(queriesSucceeded);
+}
 
 TEST_F(MxmComTestSuite, TestRemoveHandler)
 {
@@ -133,6 +251,7 @@ TEST_F(MxmComTestSuite, TestMxmComBaseInterface4)
     EXPECT_EQ(type, MxmChannelType::NORMAL);
     auto name = info.GetEngineName();
     EXPECT_EQ(name, "engineName");
+    EXPECT_NE(info.ConvertMxmComChannelInfoToString().find("channel id: invalid"), std::string::npos);
 }
 
 TEST_F(MxmComTestSuite, TestMxmComBaseInterface5)
@@ -156,6 +275,7 @@ TEST_F(MxmComTestSuite, TestMxmComBaseInterface5)
 
     UBSHcomServiceContext context{};
     MxmUdsIdInfo udsIdInfo{};
+    EXPECT_EQ(MxmComMessage::AllocMessage(std::numeric_limits<uint32_t>::max()), nullptr);
     delete[] messagePtr;
     ctx.FreeMessage();
 }

@@ -252,16 +252,43 @@ void DLockExecutor::DestroyDLockDlopenLib()
         clientHandle = nullptr;
         DBG_LOGINFO("Closed dlock client library");
     }
+    DLockServerLibInitFunc = nullptr;
+    DLockSeverLibDeInitFunc = nullptr;
+    DLockServerStartFunc = nullptr;
+    DLockServerStopFunc = nullptr;
+    DLockClientLibInitFunc = nullptr;
+    DLockClientLibDeInitFunc = nullptr;
+    DLockClientInitFunc = nullptr;
+    DLockClientReinitFunc = nullptr;
+    DLockClientDeInitFunc = nullptr;
+    DLockClientReinitDoneFunc = nullptr;
+    DLockClientHeartbeatFunc = nullptr;
+    DLockClientGetLockFunc = nullptr;
+    DLockReleaseLockFunc = nullptr;
+    DLockUpdateAllLocksFunc = nullptr;
+    DLockGetClientDebugStatsFunc = nullptr;
+    DLockTryLockFunc = nullptr;
+    DLockLockFunc = nullptr;
+    DLockUnlockFunc = nullptr;
+    DLockLockExtendFunc = nullptr;
+    DLockLockRequestAsyncFunc = nullptr;
+    DLockLockResultCheckFunc = nullptr;
     isInitialized = false;
 }
 
 int DLockExecutor::ClientInitWrapper(int *clientId, const char *serverIp)
 {
+    if (GetInstance().DLockClientInitFunc == nullptr) {
+        return dlock::DLOCK_FAIL;
+    }
     return GetInstance().DLockClientInitFunc(clientId, serverIp);
 }
 
 int DLockExecutor::ClientReinitWrapper(int clientId, const char *serverIp)
 {
+    if (GetInstance().DLockClientReinitFunc == nullptr) {
+        return dlock::DLOCK_FAIL;
+    }
     return GetInstance().DLockClientReinitFunc(clientId, serverIp);
 }
 

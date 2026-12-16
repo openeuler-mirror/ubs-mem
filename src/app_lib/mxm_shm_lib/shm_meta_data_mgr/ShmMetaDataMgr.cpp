@@ -11,6 +11,7 @@
  */
 
 #include "ShmMetaDataMgr.h"
+#include <algorithm>
 #include "ubs_mem_def.h"
 #include "log.h"
 #include "rack_mem_err.h"
@@ -50,14 +51,13 @@ uint32_t GetSegmentsAndFirstUsage(ShmAppMetaData &shmAppMetaData, void *checkAdd
 
     uintptr_t base = reinterpret_cast<uintptr_t>(shmAppMetaData.addr);
     uintptr_t queryStart = reinterpret_cast<uintptr_t>(checkAddr);
-    uintptr_t queryEnd = queryStart + checkLen;
     // 确保 queryStart >= base，避免偏移量过大
     if (queryStart < base) {
         DBG_LOGERROR("queryStart < base, invalid param, start " << queryStart << ", base " << base);
         return MXM_ERR_PARAM_INVALID;
     }
     if (((queryStart - base) % FOUR_KB) != 0) {
-        DBG_LOGERROR("queryStart not align 4kb " << queryStart << ", end " << queryEnd);
+        DBG_LOGERROR("queryStart not align 4kb " << queryStart);
         return MXM_ERR_PARAM_INVALID;
     }
     // 检查 queryStart + checkLen 是否溢出
@@ -65,13 +65,15 @@ uint32_t GetSegmentsAndFirstUsage(ShmAppMetaData &shmAppMetaData, void *checkAdd
         DBG_LOGERROR("queryStart + checkLen overflow");
         return MXM_ERR_PARAM_INVALID;
     }
+    uintptr_t queryEnd = queryStart + checkLen;
 
     if (queryEnd < queryStart) {
         DBG_LOGERROR("queryEnd < queryStart, invalid param, start " << queryStart << ", end " << queryEnd);
         return MXM_ERR_PARAM_INVALID;
     }
 
-    if (queryEnd > base + shmAppMetaData.mapSize) {
+    if (shmAppMetaData.mapSize > std::numeric_limits<uintptr_t>::max() - base ||
+        queryEnd > base + shmAppMetaData.mapSize) {
         DBG_LOGERROR("queryEnd < base + mapSize, invalid param, start " << queryStart << ", end " << queryEnd
                                                                         << ", base " << base << ", mapSize "
                                                                         << shmAppMetaData.mapSize);
@@ -87,6 +89,10 @@ uint32_t GetSegmentsAndFirstUsage(ShmAppMetaData &shmAppMetaData, void *checkAdd
     int64_t startIdx = static_cast<int64_t>((queryStart - base) / shmAppMetaData.unitSize);
     // 结束段索引 (query_end 是开区间)
     int64_t endIdx = static_cast<int64_t>((queryEnd - 1 - base) / shmAppMetaData.unitSize);
+    if (startIdx < 0 || endIdx < startIdx || static_cast<size_t>(endIdx) >= shmAppMetaData.addrs.size()) {
+        DBG_LOGERROR("Address segment index is outside metadata range");
+        return MXM_ERR_PARAM_INVALID;
+    }
 
     indices.reserve(endIdx - startIdx + 1); // 预分配空间，提高效率
     for (int i = startIdx; i <= endIdx; ++i) {
@@ -120,6 +126,23 @@ int32_t ShmMetaDataMgr::CheckAddr(std::string name, void *start, size_t length, 
     mNameLock[key].UnLock();
     DBG_LOGERROR("CheckAddr failed, name=" << name);
     return MXM_ERR_PARAM_INVALID;
+}
+
+int32_t ShmMetaDataMgr::GetNameByAddr(void *start, std::string &name)
+{
+    if (start == nullptr) {
+        DBG_LOGERROR("Param start is nullptr.");
+        return MXM_ERR_PARAM_INVALID;
+    }
+    const auto key = PtrToSegment(start);
+    Locker<Lock> ptrLocker(&mPtrLock[key]);
+    const auto find = mAddr2NameMap[key].find(start);
+    if (find == mAddr2NameMap[key].end()) {
+        DBG_LOGERROR("Name not exist");
+        return MXM_ERR_SHM_NOT_FOUND;
+    }
+    name = find->second;
+    return UBSM_OK;
 }
 
 int32_t ShmMetaDataMgr::CheckNameExistAndGet(void *start, size_t mapSize, ShmAppMetaData &shmAppMetaData)
@@ -173,77 +196,83 @@ int32_t ShmMetaDataMgr::GetShmMetaFromName(const std::string &name, ShmAppMetaDa
     return UBSM_OK;
 }
 
-int32_t ShmMetaDataMgr::SetMetaHasUnmapped(const std::string &name, bool val)
+int32_t ShmMetaDataMgr::SetMetaMappingRevoked(const std::string &name, bool val)
 {
     const auto key = StrToSegment(name);
     mNameLock[key].DoLock();
     const auto find = mAppShmInfoMap[key].find(name);
     if (find == mAppShmInfoMap[key].end()) {
         mNameLock[key].UnLock();
-        DBG_LOGERROR("SetMetaHasUnmapped error. Name not exist " << name);
+        DBG_LOGERROR("Cannot update mapping revocation state: shared memory metadata not found, name=" << name);
         return MXM_ERR_SHM_NOT_FOUND;
     }
-    find->second.SetHasUnmapped(val);
+    find->second.SetMappingRevoked(val);
     mNameLock[key].UnLock();
     return UBSM_OK;
 }
 
-int32_t ShmMetaDataMgr::SetMetaIsLockAddress(const std::string &name, bool val)
+bool ShmMetaDataMgr::IsMetaMappingRevoked(const std::string &name)
 {
     const auto key = StrToSegment(name);
     mNameLock[key].DoLock();
     const auto find = mAppShmInfoMap[key].find(name);
     if (find == mAppShmInfoMap[key].end()) {
         mNameLock[key].UnLock();
-        DBG_LOGERROR("SetMetaIsLockAddress error. Name not exist " << name);
-        return MXM_ERR_SHM_NOT_FOUND;
-    }
-    find->second.SetisLockAddress(val);
-    mNameLock[key].UnLock();
-    return UBSM_OK;
-}
-
-bool ShmMetaDataMgr::GetMetaHasUnmapped(const std::string &name)
-{
-    const auto key = StrToSegment(name);
-    mNameLock[key].DoLock();
-    const auto find = mAppShmInfoMap[key].find(name);
-    if (find == mAppShmInfoMap[key].end()) {
-        mNameLock[key].UnLock();
-        DBG_LOGERROR("GetMetaHasUnmapped error. Name not exist " << name);
+        DBG_LOGERROR("Cannot read mapping revocation state: shared memory metadata not found, name=" << name);
         return true;
     }
-    auto hasUnmap = find->second.GetHasUnmapped();
+    const auto mappingRevoked = find->second.IsMappingRevoked();
     mNameLock[key].UnLock();
-    return hasUnmap;
-}
-
-bool ShmMetaDataMgr::GetMetaIsLockAddress(const std::string &name)
-{
-    const auto key = StrToSegment(name);
-    mNameLock[key].DoLock();
-    const auto find = mAppShmInfoMap[key].find(name);
-    if (find == mAppShmInfoMap[key].end()) {
-        mNameLock[key].UnLock();
-        DBG_LOGWARN("GetMetaIsLockAddress not find name " << name);
-        return false;
-    }
-    auto isLock = find->second.GetisLockAddress();
-    mNameLock[key].UnLock();
-    return isLock;
+    return mappingRevoked;
 }
 
 uint32_t ShmMetaDataMgr::GetAllUsedMemoryNames(std::vector<std::string> &names)
 {
-    names.clear();
+    // Publish metadata before removing names of mappings in progress; snapshot in this order to avoid missing either state.
+    {
+        std::lock_guard<std::mutex> lock(mappingInProgressMutex_);
+        names = mappingInProgressNames_;
+    }
     for (size_t index = 0; index < SEGMENT_COUNT; ++index) {
-        mNameLock[index].DoLock();
+        Locker<Lock> locker(&mNameLock[index]);
         for (const auto &[fst, snd] : this->mAppShmInfoMap[index]) {
             names.push_back(fst);
+            constexpr char HEX_DIGITS[] = "0123456789abcdef";
+            const auto count = snd.groupMemIds.size();
+            if (count > MAX_MULTINODE_HOST_NUM) {
+                DBG_LOGERROR("Invalid multi-node metadata provider count, name=" << fst << ", count=" << count);
+                names.clear();
+                return MXM_ERR_SHM_POOL_LAYOUT_CONFLICT;
+            }
+            for (size_t member = 1; member < count; ++member) {
+                std::string suffix{HEX_DIGITS[(count - 1) >> 4], HEX_DIGITS[(count - 1) & 15], HEX_DIGITS[member >> 4],
+                                   HEX_DIGITS[member & 15]};
+                names.emplace_back(fst + suffix);
+            }
         }
-        mNameLock[index].UnLock();
     }
     return MXM_OK;
+}
+
+uint32_t ShmMetaDataMgr::AddMappingInProgressNames(const std::vector<std::string> &names)
+{
+    std::lock_guard<std::mutex> lock(mappingInProgressMutex_);
+    mappingInProgressNames_.insert(mappingInProgressNames_.end(), names.begin(), names.end());
+    return MXM_OK;
+}
+
+void ShmMetaDataMgr::RemoveMappingInProgressNames(const std::vector<std::string> &names)
+{
+    std::lock_guard<std::mutex> lock(mappingInProgressMutex_);
+    for (const auto &name : names) {
+        const auto it = std::find(mappingInProgressNames_.begin(), mappingInProgressNames_.end(), name);
+        if (it != mappingInProgressNames_.end()) {
+            // Remove one occurrence so another mapping of the same name remains visible.
+            mappingInProgressNames_.erase(it);
+        } else {
+            DBG_LOGWARN("Shared memory name for mapping in progress was not registered, name=" << name);
+        }
+    }
 }
 
 bool ShmMetaDataMgr::HasOverlapWithKnownVmas(uintptr_t start, uintptr_t end)
@@ -328,21 +357,19 @@ uint32_t ShmMetaDataMgr::RemoveMetaData(void *start, const std::string &name)
         DBG_LOGERROR("Name not exist " << name);
         return MXM_ERR_MEMLIB;
     }
-    auto shmMapMetaData = find->second;
-
+    auto ret = RemoveMappedMemoryRange(start);
+    if (ret != MXM_OK) {
+        mNameLock[key].UnLock();
+        DBG_LOGERROR("RemoveMappedMemoryRange failed; retaining mapping metadata for retry, ret=" << ret);
+        return ret;
+    }
     mAppShmInfoMap[key].erase(name);
     mNameLock[key].UnLock();
 
     const auto pkey = PtrToSegment(start);
-    mPtrLock[pkey].DoLock();
+    Locker<Lock> ptrLocker(&mPtrLock[pkey]);
     mAddr2NameMap[pkey].erase(start);
-    mPtrLock[pkey].UnLock();
     DBG_LOGINFO("WhenUnMap end name " << name);
-    auto ret = RemoveMappedMemoryRange(start);
-    if (ret != MXM_OK) {
-        DBG_LOGERROR("RemoveMappedMemoryRange failed: " << ret);
-        return ret;
-    }
     return UBSM_OK;
 }
 
@@ -352,27 +379,21 @@ uint32_t ShmMetaDataMgr::AddMetaData(const std::string &name, void *mAddr, ShmAp
         DBG_LOGERROR("Param mAddr is nullptr.");
         return MXM_ERR_NULLPTR;
     }
-    auto ret = AddMappedMemoryRange(mAddr, shmAppMetaData.mapSize);
-    if (ret != MXM_OK) {
-        DBG_LOGERROR("AddMappedMemoryRange failed: " << ret);
-        return ret;
-    }
-    DBG_LOGDEBUG("Adding meta data, name=" << name);
     const auto key = StrToSegment(name);
     const auto pkey = PtrToSegment(mAddr);
-    mNameLock[key].DoLock();
-    const auto find = mAppShmInfoMap[key].find(name);
-    if (find == mAppShmInfoMap[key].end()) {
-        mAppShmInfoMap[key].emplace(name, shmAppMetaData);
-    } else {
-        DBG_LOGWARN("AddMetaDataAfterMap name exist! name:" << name);
-        mAppShmInfoMap[key][name] = shmAppMetaData;
+    Locker<Lock> nameLock(&mNameLock[key]);
+    Locker<Lock> addressLock(&mPtrLock[pkey]);
+    if (mAppShmInfoMap[key].count(name) != 0 || mAddr2NameMap[pkey].count(mAddr) != 0) {
+        DBG_LOGERROR("Shared memory mapping metadata already exists, name=" << name);
+        return MXM_ERR_SHM_ALREADY_EXIST;
     }
-    mNameLock[key].UnLock();
-
-    mPtrLock[pkey].DoLock();
-    mAddr2NameMap[pkey][mAddr] = name;
-    mPtrLock[pkey].UnLock();
+    const auto ret = AddMappedMemoryRange(mAddr, shmAppMetaData.mapSize);
+    if (ret != MXM_OK) {
+        DBG_LOGERROR("Adding shared memory address range failed, name=" << name << ", ret=" << ret);
+        return ret;
+    }
+    mAppShmInfoMap[key].emplace(name, shmAppMetaData);
+    mAddr2NameMap[pkey].emplace(mAddr, name);
     DBG_LOGDEBUG("Adding meta data successfully, name=" << name << ", data=" << shmAppMetaData);
     return UBSM_OK;
 }

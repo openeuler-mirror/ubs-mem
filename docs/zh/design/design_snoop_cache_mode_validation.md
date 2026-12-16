@@ -1,6 +1,6 @@
 # 技术设计方案：基于 UB feature 的 Cache 模式校验
 
-> 相关 Issue: [#39](https://gitcode.com/openeuler/ubs-mem/issues/39)
+> 相关 Issue：[#39](https://gitcode.com/openeuler/ubs-mem/issues/39)
 
 ## 1. 概述（Overview）
 
@@ -44,7 +44,7 @@ UBS Mem 共享内存支持多种缓存模式，其中与 snoop 强相关的有�
 
 ### 2.3 性能指标
 
-- feature 位读取及校验引入的开销应可忽略（<1us），不影响 allocate 主路径性能
+- feature 位读取及校验引入的开销应可忽略（<1μs），不影响 allocate 主路径性能
 
 ### 2.4 DFX 要求
 
@@ -64,8 +64,8 @@ UBS Mem 共享内存支持多种缓存模式，其中与 snoop 强相关的有�
 flowchart TD
     A[BIOS snoop 配置] --> B[ubus 驱动读取硬件状态]
     B --> C["/sys/bus/ub/ub_feature<br/>(hex uint64_t)"]
-    C --> D[ubs-mem daemon 读取并缓存 ubFeature_]
-    D --> E[IPC 请求到达 daemon]
+    C --> D[ubs-mem Daemon 读取并缓存 ubFeature_]
+    D --> E[IPC 请求到达 Daemon]
     E --> F{ShmCreate handler 校验<br/>flags vs ubFeature_ Bit3}
     F -->|不兼容| G["MXM_ERR_UBSE_NOT_SUPPORTED<br/>↓<br/>UBSM_ERR_NOT_SUPPORTED (6025)"]
     F -->|兼容| H[继续正常分配流程]
@@ -101,22 +101,22 @@ sequenceDiagram
 #### 3.1.3 约束与限制
 
 - `/sys/bus/ub/ub_feature` 由 ubus 内核驱动提供，仅在宿主机上可见，容器内不可访问
-- 校验逻辑在 daemon 侧执行，通过 `SystemAdapter` 读取宿主机 sysfs 文件
+- 校验逻辑在 Daemon 侧执行，通过 `SystemAdapter` 读取宿主机 sysfs 文件
 - Bit3 语义由 BIOS/ubus 驱动约定，ubs-mem 不自行解释其他 bit
 
 ### 3.2 备选方案
 
-**问题**：校验应放在 client 侧还是 daemon 侧？
+**问题**：校验应放在 client 侧还是 Daemon 侧？
 
 | 方案 | 描述 | 优点 | 缺点 |
 |------|------|------|------|
 | Client 侧校验 | 在 `ubsmem_shmem_allocate_impl` 中提前校验 | 不兼容请求无需 IPC，更高效 | client 可能运行在容器内，无法访问 `/sys/bus/ub/ub_feature`；需新增 IPC 消息或客户端文件读取，改动较大 |
-| **Daemon 侧校验** | daemon 读取 sysfs，在 `UbseMemAdapter::ShmCreate` 中校验 | daemon 天然可访问 sysfs；复用现有 NOT_SUPPORTED 错误链路；改动最小 | 不兼容请求仍需一次 IPC 往返 |
+| **Daemon 侧校验** | Daemon 读取 sysfs，在 `UbseMemAdapter::ShmCreate` 中校验 | Daemon 天然可访问 sysfs；复用现有 NOT_SUPPORTED 错误链路；改动最小 | 不兼容请求仍需一次 IPC 往返 |
 
 **采用 Daemon 侧校验**，理由：
 
 1. **容器隔离**：Client 可能运行在容器内部，而 `/sys/bus/ub/ub_feature` 是宿主机上的 sysfs 文件，容器内不可见
-2. **一致性**：与代码库中已有的 NOT_SUPPORTED 错误处理模式一致（参见 `ubse_mem_adapter.cpp:481,516,1076,1189`），都是在 daemon 侧校验后返回 `MXM_ERR_UBSE_NOT_SUPPORTED`
+2. **一致性**：与代码库中已有的 NOT_SUPPORTED 错误处理模式一致（参见 `ubse_mem_adapter.cpp:481,516,1076,1189`），都是在 Daemon 侧校验后返回 `MXM_ERR_UBSE_NOT_SUPPORTED`
 3. **影响可控**：IPC 校验失败不是热路径——触发频率极低（仅为环境配置错误），一次 UDS 往返开销可忽略
 
 ### 3.3 功能实现设计
@@ -190,7 +190,7 @@ int UbseMemAdapter::CheckFeatureCompatibility(uint64_t flags)
 
 #### 3.3.3 错误码映射
 
-复用已有映射：`MXM_ERR_UBSE_NOT_SUPPORTED` → `UBSM_ERR_NOT_SUPPORTED` (6025)。
+复用已有映射：`MXM_ERR_UBSE_NOT_SUPPORTED` → `UBSM_ERR_NOT_SUPPORTED` （6025）。
 
 #### 3.3.4 对 `allocate_with_provider` 的处理
 
@@ -226,7 +226,7 @@ int UbseMemAdapter::CheckFeatureCompatibility(uint64_t flags)
 |------|------|----------|
 | `/sys/bus/ub/ub_feature` 在不同内核版本语义不一致 | 校验逻辑可能误判 | 文件不存在时跳过校验（兼容旧设备）；后续可通过配置覆盖 |
 | sysfs 读取在高并发下可能有短暂阻塞 | allocate 首调用延迟增加 | 仅初始化时读取一次并缓存，后续零开销 |
-| client 在容器内无法访问 `/sys/bus/ub/ub_feature` | 无法在 client 侧提前校验 | 仅 daemon 侧校验，client 不依赖此文件；不兼容请求的 IPC 往返非热路径，影响可忽略 |
+| client 在容器内无法访问 `/sys/bus/ub/ub_feature` | 无法在 client 侧提前校验 | 仅 Daemon 侧校验，client 不依赖此文件；不兼容请求的 IPC 往返非热路径，影响可忽略 |
 
 ---
 
@@ -234,9 +234,9 @@ int UbseMemAdapter::CheckFeatureCompatibility(uint64_t flags)
 
 代码库中已有同类模式：
 
-- **UBSE NOT_SUPPORTED 处理**：`src/under_api/ubse/ubse_mem_adapter.cpp` 中已有 ~19 处 `UBS_ERR_NOT_SUPPORTED → MXM_ERR_UBSE_NOT_SUPPORTED` 映射（如 Line 481, 516, 1076, 1189）
+- **UBSE NOT_SUPPORTED 处理**：`src/under_api/ubse/ubse_mem_adapter.cpp` 中已有 ~19 处 `UBS_ERR_NOT_SUPPORTED → MXM_ERR_UBSE_NOT_SUPPORTED` 映射（如 Line 481、516、1076、1189）
 - **Flag 校验前置**：`src/app_lib/mxm_shm_lib/mxmem_shmem.cpp:296` 的 `ValidateFlag()` 在 IPC 之前拦截非法组合
-- **配置读取**：`src/process/common/util/conf_constants.h:30` 已有 daemon 侧配置读取模式
+- **配置读取**：`src/process/common/util/conf_constants.h:30` 已有 Daemon 侧配置读取模式
 - **测试模式**：`test/mxm-unit-tests/ubse_sdk/ubse_sdk.cpp` 的 mock 通过 name 中包含 `_NOT_SUPPORTED` 触发出错
 
 ---

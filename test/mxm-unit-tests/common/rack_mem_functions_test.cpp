@@ -24,20 +24,6 @@ protected:
     }
 };
 
-class Task : public Runnable {
-public:
-    void Run() override
-    {
-        std::cout << "task is executed" << std::endl;
-    }
-};
-
-TEST_F(RackMemFunctionsTestSuite, TestGetThreadExecutorService)
-{
-    ASSERT_NE(GetOneThreadExecutorService(), nullptr);
-    ASSERT_NE(GetMoreThreadExecutorService(), nullptr);
-}
-
 TEST_F(RackMemFunctionsTestSuite, TestMemStrUtil)
 {
     uint64_t value = 0;
@@ -163,5 +149,14 @@ TEST_F(RackMemFunctionsTestSuite, TestGetHugeTlbPmdSize)
 {
     auto size = GetHugeTlbPmdSize();
     EXPECT_TRUE(size == HUGE_PAGES_2M || size == HUGE_PAGES_512M);
+}
+TEST_F(RackMemFunctionsTestSuite, TestMultiNodePoolErrorMapping)
+{
+    EXPECT_EQ(UBSM_ERR_SHM_POOL_INCOMPLETE, 6026);
+    EXPECT_EQ(UBSM_ERR_SHM_POOL_LAYOUT_CONFLICT, 6027);
+    EXPECT_EQ(GetErrCode(MXM_ERR_SHM_POOL_INCOMPLETE), UBSM_ERR_SHM_POOL_INCOMPLETE);
+    EXPECT_EQ(GetErrCode(MXM_ERR_SHM_POOL_LAYOUT_CONFLICT), UBSM_ERR_SHM_POOL_LAYOUT_CONFLICT);
+    EXPECT_EQ(ConvertErrorToString(MXM_ERR_SHM_POOL_INCOMPLETE), "MXM_ERR_SHM_POOL_INCOMPLETE");
+    EXPECT_EQ(ConvertErrorToString(MXM_ERR_SHM_POOL_LAYOUT_CONFLICT), "MXM_ERR_SHM_POOL_LAYOUT_CONFLICT");
 }
 } // namespace UT
