@@ -1,5 +1,5 @@
 ---
-description: 介绍 UBS Memory 在 openEuler 上的安装、配置、启动及卸载等操作。
+description: 介绍UBS Memory在openEuler上的安装、配置、启动及卸载等操作。
 keywords: [UBS Memory, 安装配置, openEuler, 共享内存, 卸载指南]
 changefreq: monthly
 ---
@@ -12,7 +12,7 @@ changefreq: monthly
 
 安装前，需要检查以下硬件配置，如[表1](#table001)所示。
 
-**表 1 <a id="table001"></a>**  硬件环境
+**表1 <a id="table001"></a>** 硬件环境
 
 | 类型 | 配置参考|
 |-----|-----|
@@ -112,7 +112,7 @@ changefreq: monthly
 
     >[!NOTE] 说明
     >
-    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程，需要同步启动其他节点。
+    >- 使用共享内存的分布式锁功能时，需要在配置文件中主动设置当前节点的IP地址和端口号以及集群中其他节点的节点信息，启动当前节点的ubsmd进程时，需要同步启动其他节点。
     >- 开启TLS（Transport Layer Security，安全传输层协议）认证功能操作详情可参见[开启TLS认证](ubsm_security_description.md#开启tls认证)，如果不使用该功能，将配置项 `ubsm.server.tls.enable` 设为 `off` 即可。
 
     c. 按“Esc”键，输入**:wq!**，按“Enter”保存并退出编辑。
@@ -149,6 +149,8 @@ changefreq: monthly
 
 ## 卸载UBS Memory
 
+**操作步骤**
+
 1. 使用root用户登录服务器。
 2. 卸载UBS Memory。
 
@@ -156,8 +158,8 @@ changefreq: monthly
     dnf remove ubs-mem-shmem
     ```
 
-    >[!CAUTION] 注意
+    >[!TIP] 注意
     >
     >- 卸载会自动停止ubsmd并释放占用的远端内存，因此在卸载ubsmd时，应确保UBSE正常运行且无业务正在进行。
     >- 为了避免权限问题，卸载后用户和用户组ubsmd将会保留。
-    >- 如需卸载UBS Engine，请参见[UBS Engine 部署说明](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)文档。
+    >- 如需卸载UBS Engine，请参见[UBS Engine部署说明](https://atomgit.com/openeuler/ubs-engine/blob/master/docs/ubse/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)文档。
