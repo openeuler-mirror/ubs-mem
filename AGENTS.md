@@ -93,7 +93,7 @@ bash run_dt.sh --jobs 8
 bash run_dt.sh --coverage
 ```
 
-Coverage output is placed under `test/build/gcov_report`. On `aarch64`, the
+Coverage output is placed under `test/build/gcovr_report`. On `aarch64`, the
 test script applies the repository's mockcpp instruction and cache-flush patch
 to the test submodule. Do not commit the resulting submodule working-tree
 changes.
@@ -168,7 +168,7 @@ packages the daemon, SDK libraries, configuration, headers, and systemd unit.
 - Keep TLS enabled for production communication. TLS paths and credentials
   are supplied by the deployment environment; the repository does not provide
   production certificates or keys.
-- Review `docs/zh/security_description.md` before changing authentication,
+- Review `docs/zh/ubsm_security_description.md` before changing authentication,
   IPC/RPC communication, logging, permissions, or cryptographic behavior.
 - The installed daemon runs as the restricted `ubsmd` user and group. Do not
   weaken service permissions, installation modes, or systemd hardening without

@@ -1,5 +1,5 @@
 ---
-description: 介绍 UBS Memory 的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。
+description: 介绍UBS Memory的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。
 keywords: [UBS Memory, 安全管理, 安全加固, TLS认证, 操作系统加固]
 changefreq: monthly
 ---
@@ -102,7 +102,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 #### 缓冲区溢出安全保护
 
-为阻止缓冲区溢出攻击，建议使用 ASLR（Address Space Layout Randomization，内存地址随机化机制）技术，通过对堆、栈、共享库映射等线性区布局的随机化，增加攻击者预测目的地址的难度，防止攻击者直接定位攻击代码位置。该技术可作用于堆、栈、内存映射区（mmap基址、shared libraries、vDSO页）。
+为阻止缓冲区溢出攻击，建议使用ASLR（Address Space Layout Randomization，内存地址随机化机制）技术，通过对堆、栈、共享库映射等线性区布局的随机化，增加攻击者预测目的地址的难度，防止攻击者直接定位攻击代码位置。该技术可作用于堆、栈、内存映射区（mmap基址、shared libraries、vDSO页）。
 
 开启方式：
 
@@ -112,14 +112,14 @@ echo 2 >/proc/sys/kernel/randomize_va_space
 
 ## 开启TLS认证
 
->[!CAUTION]注意
+>[!TIP]注意
 >如果关闭TLS认证，会存在较高的网络安全风险。
 
 ### 准备TLS证书
 
-内存池组件不提供数字证书、CA证书、密钥、吊销证书列表文件，需自行准备所列文件，文件权限应为600。
+UBS Memory不提供数字证书、CA证书、密钥、吊销证书列表文件，需自行准备所列文件，文件权限应为600。
 
->[!CAUTION]注意
+>[!TIP]注意
 >证书安全要求：
 >
 >- 需使用业界公认安全可信的非对称加密算法、密钥长度、Hash算法、证书格式等。
