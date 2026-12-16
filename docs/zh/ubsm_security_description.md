@@ -1,18 +1,18 @@
 ---
-description: 介绍 UBS Memory 的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。
+description: 介绍UBS Memory的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。
 keywords: [UBS Memory, 安全管理, 安全加固, TLS认证, 操作系统加固]
 changefreq: monthly
 ---
 
 # 安全管理与加固
 
-本文介绍 UBS Memory 的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。读者可据此理解 ubsmem 的安全边界，并落实基本的加固要求。
+本文介绍UBS Memory的安全信任模型、日常安全管理规范及操作系统层面的安全加固措施。读者可据此理解ubsmem的安全边界，并落实基本的加固要求。
 
 ## 信任模型
 
 UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下信任假设：
 
-- **节点间互信**：ubsmd 节点之间通过 TLS 证书互相认证，RPC 通道仅对受信节点开放。RPC 消息中携带的 `uid`、`gid`、`pid` 由 IPC 入口端通过 Unix Domain Socket 从内核获取（`SO_PEERCRED`），经由已认证的 ubsmd 节点转发至服务端，链路各环节具备身份保证。
+- **节点间互信**：ubsmd节点之间通过TLS证书互相认证，RPC通道仅对受信节点开放。RPC消息中携带的 `uid`、`gid`、`pid` 由IPC入口端通过Unix Domain Socket从内核获取（`SO_PEERCRED`），经由已认证的ubsmd节点转发至服务端，链路各环节具备身份保证。
 - **集群边界防护**：服务仅侦听超节点内部网络，不暴露于外部不可信网络。集群外的非法访问应由网络层防火墙及访问控制策略阻断。
 - **信任域**：整个超节点在一个信任域里，池化提供的服务只限在一个信任网络中部署。
 
@@ -105,7 +105,7 @@ UBS Memory (ubsmem) 运行于超节点集群内部，其安全设计基于以下
 
 #### 缓冲区溢出安全保护
 
-为阻止缓冲区溢出攻击，建议使用 ASLR（Address Space Layout Randomization，内存地址随机化机制）技术，通过对堆、栈、共享库映射等线性区布局的随机化，增加攻击者预测目的地址的难度，防止攻击者直接定位攻击代码位置。该技术可作用于堆、栈、内存映射区（mmap基址、shared libraries、vDSO页）。
+为阻止缓冲区溢出攻击，建议使用ASLR（Address Space Layout Randomization，内存地址随机化机制）技术，通过对堆、栈、共享库映射等线性区布局的随机化，增加攻击者预测目的地址的难度，防止攻击者直接定位攻击代码位置。该技术可作用于堆、栈、内存映射区（mmap基址、shared libraries、vDSO页）。
 
 开启方式：
 
@@ -156,7 +156,7 @@ extern "C" char* DecryptPassword(const char* encrypted_data, size_t encrypted_le
 |--|--|--|--|
 |encrypted_data|const char*|入参|指向输入密文数据的指针，内容为原始二进制或编码后的字符串（由用户与调用方约定格式）。|
 |encrypted_len|size_t|入参|密文数据的字节长度。|
-|p_out_len|size_t*|出参|用于返回解密后明文的字节长度。用户必须在此函数内将实际明文长度写入 \*p_out_len。解密失败时 \*p_out_len 返回0。|
+|p_out_len|size_t*|出参|用于返回解密后明文的字节长度。用户必须在此函数内将实际明文长度写入 \*p_out_len。解密失败时\*p_out_len返回0。|
 
 #### 返回值
 
@@ -168,12 +168,12 @@ extern "C" char* DecryptPassword(const char* encrypted_data, size_t encrypted_le
 >[!NOTE] 说明
 >
 >- 尽管函数逻辑可以用C++编写，但必须使用extern "C"链接规范，以避免C++名称修饰（name mangling），确保动态库能正确解析符号。
->- 必须使用 new char[p_out_len] 分配返回缓冲区，因为调用方将使用 delete[] 回收内存。
->- 混用 malloc/free 与 new/delete[] 会导致未定义行为（如程序崩溃、内存泄漏等）。
+>- 必须使用new char[p_out_len]分配返回缓冲区，因为调用方将使用delete[]回收内存。
+>- 混用malloc/free与new/delete[]会导致未定义行为（如程序崩溃、内存泄漏等）。
 
 #### 动态库要求
 
-动态库文件名应为 libdecrypt\.so。RPM和DEB均从`/usr/lib/ubs_mem/libdecrypt.so`加载该动态库。
+动态库文件名应为libdecrypt\.so。RPM和DEB均从`/usr/lib/ubs_mem/libdecrypt.so`加载该动态库。
 
 需要修改其属主和属组为ubsmd，并设置权限为550，使ubsmd服务及ubsmd用户组中的SDK调用方可以加载动态库。
 

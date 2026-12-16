@@ -791,6 +791,13 @@ TEST_F(UbsmemCreateRegionTest, RegionNameDefault)
     EXPECT_EQ(UBSM_ERR_NO_NEEDED, ubsmem_create_region("default", valid_size, &valid_reg_attr));
 }
 
+TEST_F(UbsmemCreateRegionTest, RegionNameTooLong)
+{
+    std::string regionName = "default";
+    regionName.resize(MAX_REGION_NAME_DESC_LENGTH, 'x');
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, ubsmem_create_region(regionName.c_str(), valid_size, &valid_reg_attr));
+}
+
 TEST_F(UbsmemCreateRegionTest, SizeInvalid)
 {
     EXPECT_EQ(UBSM_ERR_PARAM_INVALID, ubsmem_create_region("name", 1, &valid_reg_attr));
@@ -949,6 +956,11 @@ TEST_F(UbsmemDestroyRegionTest, RegionNameEmpty)
 TEST_F(UbsmemDestroyRegionTest, RegionNameTooLong)
 {
     EXPECT_EQ(UBSM_ERR_PARAM_INVALID, ubsmem_destroy_region(long_region_name.c_str()));
+}
+
+TEST_F(UbsmemDestroyRegionTest, RegionNameDefault)
+{
+    EXPECT_EQ(UBSM_ERR_NO_NEEDED, ubsmem_destroy_region("default"));
 }
 
 TEST_F(UbsmemDestroyRegionTest, StartRackMemFailed)

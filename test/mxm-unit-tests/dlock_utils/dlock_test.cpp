@@ -671,4 +671,39 @@ TEST_F(DlockTestSuite, TestHeartbeatAllSuccess)
     auto ret = UbsmLock::Instance().Heartbeat();
     ASSERT_EQ(dlock::DLOCK_SUCCESS, ret);
 }
+
+TEST_F(DlockTestSuite, TestReinitFailureClosesOnlyNewlyLoadedLibraries)
+{
+    int mockHandle = 0;
+    MOCKER(SystemAdapter::DlOpen).stubs().will(returnValue(static_cast<void *>(&mockHandle)));
+    MOCKER(SystemAdapter::DlSym).stubs().will(returnValue(reinterpret_cast<void *>(MockDLockSuccess)));
+    MOCKER(SystemAdapter::DlClose).stubs().will(returnValue(0));
+
+    auto &executor = DLockExecutor::GetInstance();
+    executor.DestroyDLockDlopenLib();
+    auto &context = DLockContext::Instance();
+    auto &config = context.GetConfig();
+    const auto savedConfig = config;
+    const auto savedServerDeinitFlag = context.IsNeedServerDeinit();
+    const auto savedLockInitFlag = UbsmLock::Instance().IsUbsmLockInit();
+    context.SetServerDeinitFlag(false);
+    config.isDlockServer = true;
+    config.isDlockClient = false;
+    config.enableTls = false;
+    config.serverIp.clear();
+
+    EXPECT_EQ(MXM_ERR_PARAM_INVALID, UbsmLock::Instance().Reinit());
+    EXPECT_EQ(nullptr, executor.DLockServerStartFunc);
+    EXPECT_EQ(nullptr, executor.DLockClientReinitFunc);
+
+    EXPECT_EQ(UBSM_OK, executor.InitDLockDlopenLib());
+    EXPECT_EQ(MXM_ERR_PARAM_INVALID, UbsmLock::Instance().Reinit());
+    EXPECT_NE(nullptr, executor.DLockServerStartFunc);
+    EXPECT_NE(nullptr, executor.DLockClientReinitFunc);
+
+    executor.DestroyDLockDlopenLib();
+    config = savedConfig;
+    context.SetServerDeinitFlag(savedServerDeinitFlag);
+    UbsmLock::Instance().UbsmLockInitSet(savedLockInitFlag);
+}
 } // namespace UT

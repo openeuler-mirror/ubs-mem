@@ -84,6 +84,11 @@ public:
 
     int32_t InitDLockDlopenLib();
 
+    bool IsDLockDlopenLibInitialized() const
+    {
+        return isInitialized;
+    }
+
     int32_t InitDLockClientDlopenLib();
 
     int32_t InitDLockClientLockInitLib();

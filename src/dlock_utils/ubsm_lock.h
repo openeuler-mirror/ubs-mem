@@ -96,6 +96,7 @@ private:
     ~UbsmLock();
 
     int32_t SetEid(dlock::dlock_eid_t *eid, std::string &devEid);
+    int32_t ReinitDlockServices(const struct dlock::ssl_cfg &sslConfig);
     int32_t DlockServerReinit(const std::string &serverIp, struct dlock::ssl_cfg ssl);
     int32_t DlockClientReinit(int32_t clientId, const std::string &serverIp);
     void DoClientReInitStagesClientReInit(int32_t &ret, bool &skipUpdate, int32_t clientId, REINIT_STAGES &stages);

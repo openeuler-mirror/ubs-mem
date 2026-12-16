@@ -1,5 +1,5 @@
 ---
-description: 介绍 UBS Memory 守护进程ubsmd的配置文件ubsmd.conf中所有参数的说明。
+description: 介绍UBS Memory守护进程ubsmd的配置文件ubsmd.conf中所有参数的说明。
 keywords: [UBS Memory, ubsmd.conf, 配置参数]
 changefreq: monthly
 ---
