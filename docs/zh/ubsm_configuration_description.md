@@ -1,19 +1,19 @@
 ---
-description: 介绍 UBS Memory 守护进程ubsmd的配置文件ubsmd.conf中所有参数的说明。
+description: 介绍UBS Memory守护进程ubsmd的配置文件ubsmd.conf中所有参数的说明。
 keywords: [UBS Memory, ubsmd.conf, 配置参数]
 changefreq: monthly
 ---
 
 # 配置参数说明
 
-**表 1 <a id="table003"></a>**  ubsmd.conf配置文件参数说明
+**表1 <a id="table003"></a>**  ubsmd.conf配置文件参数说明
 
 |配置项|取值类型|取值范围|配置说明|
 |--|--|--|--|
 |`ubsm.server.log.level`|str|<ul><li>DEBUG</li><li>INFO</li><li>WARN</li><li>ERROR</li><li>CRITICAL</li></ul>|日志等级。<ul><li>DEBUG：调试</li><li>INFO：信息</li><li>WARN：警告</li><li>ERROR：错误</li><li>CRITICAL：紧急</li></ul>默认值：INFO。|
 |`ubsm.server.log.path`|str|符合规范的路径|日志文件路径。默认值：/var/log/ubsm。|
 |`ubsm.server.log.rotation.file.count`|int|[1, 50]|日志文件数量。默认值：10。|
-|`ubsm.server.log.rotation.file.size`|int|[2, 100]|日志文件转储阈值。默认值：20，单位：MB。|
+|`ubsm.server.log.rotation.file.size`|int|[2, 100]|日志文件大小阈值。默认值：20，单位：MB。|
 |`ubsm.server.audit.enable`|str|<ul><li>on</li><li>off</li></ul>|是否启用审计日志。<ul><li>on：启用</li><li>off：禁用</li></ul>默认值：on。|
 |`ubsm.server.audit.log.path`|str|符合规范的路径|审计日志文件路径。默认值：/var/log/ubsm。|
 |`ubsm.server.audit.log.rotation.file.count`|int|[1, 50]|审计日志文件数量，默认值：10。|
