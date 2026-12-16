@@ -12,7 +12,7 @@ changefreq: monthly
 
 安装前，需要检查以下硬件配置，如[表1](#table001)所示。
 
-**表 1 <a id="table001"></a>**  硬件环境
+**表1 <a id="table001"></a>**  硬件环境
 
 | 类型 | 配置参考|
 |-----|-----|
@@ -27,7 +27,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
 | `ubs-engine` | 提供UBS Engine守护进程和`ubse.service` |
 | `ubs-engine-client-libs` | 提供UBS Memory访问UBS Engine所需的`libubse-client.so.1` |
 
-在线安装`ubs-mem-shmem`时，包管理器会根据RPM依赖自动安装上述软件包。离线安装前，需要从对应openEuler版本的软件源获取上述软件包及其依赖；也可以参考[UBS Engine部署说明](https://gitcode.com/openeuler/ubs-engine/blob/master/docs/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)从源码构建。
+在线安装`ubs-mem-shmem`时，包管理器会根据RPM依赖自动安装上述软件包。离线安装前，需要从对应openEuler版本的软件源获取上述软件包及其依赖；也可以参考[UBS Engine部署说明](https://gitcode.com/openeuler/ubs-engine/blob/master/docs/ubse/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)从源码构建。
 
 ## 安装UBS Memory
 
@@ -65,7 +65,7 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     systemctl status ubse.service
     ```
 
-    UBS Engine的配置和部署方法请参见[UBS Engine部署说明](https://gitcode.com/openeuler/ubs-engine/blob/master/docs/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)。
+    UBS Engine的配置和部署方法请参见[UBS Engine部署说明](https://gitcode.com/openeuler/ubs-engine/blob/master/docs/ubse/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)。
 
 4. （可选）修改ubsmd.conf配置文件。
 
@@ -166,6 +166,8 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
 
 ## 卸载UBS Memory
 
+**操作步骤**
+
 1. 使用root用户登录服务器。
 2. 卸载UBS Memory。
 
@@ -173,8 +175,8 @@ UBS Memory依赖[UBS Engine](https://gitcode.com/openeuler/ubs-engine)提供资�
     dnf remove ubs-mem-shmem
     ```
 
-    >[!CAUTION] 注意
+    >[!TIP] 注意
     >
     >- 卸载会自动停止ubsmd并释放占用的远端内存，因此在卸载ubsmd时，应确保UBSE正常运行且无业务正在进行。
     >- 为了避免权限问题，卸载后用户和用户组ubsmd将会保留。
-    >- 如需卸载UBS Engine，请参见[UBS Engine部署说明](https://gitcode.com/openeuler/ubs-engine/blob/master/docs/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)文档。
+    >- 如需卸载UBS Engine，请参见[UBS Engine部署说明](https://gitcode.com/openeuler/ubs-engine/blob/master/docs/ubse/build_install/%E9%83%A8%E7%BD%B2%E8%AF%B4%E6%98%8E.md)文档。
