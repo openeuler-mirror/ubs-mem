@@ -33,6 +33,7 @@ constexpr size_t MIB = 1024UL * 1024;
 
 struct ExampleConfig {
     ubs_mem_providers_t providers{};
+    ubs_mem_shmem_region_t region{};
     size_t totalSize{};
     uint64_t flags{UBSM_FLAG_NONCACHE};
     int logLevel{1};
@@ -41,8 +42,9 @@ struct ExampleConfig {
 void PrintUsage(const char *program)
 {
     std::fprintf(stderr,
-                 "Usage: %s [--log-level 0..4] [--flags <decimal|0xHEX>] <count> <host[:socket]> <MiB> ...\n"
-                 "       %s [--log-level 0..4] [--flags <decimal|0xHEX>] <count> <host[:socket]> ...\n"
+                 "Usage: %s [--log-level 0..4] [--flags <value>] [--region host]... <count> <host[:socket]> <MiB> ...\n"
+                 "       %s [--log-level 0..4] [--flags <value>] [--region host]... <count> <host[:socket]> ...\n"
+                 "Repeat --region for every allowed host, including all providers. Omit for all hosts.\n"
                  "Default socket is 0. Sizes must be positive multiples of 4 MiB (default 128 MiB per member).\n"
                  "Log levels: 0=debug, 1=info, 2=warning, 3=error, 4=critical; default=1.\n"
                  "Default flags=0x2 (NONCACHE). Explicit sizes automatically enable CUSTOM_SIZE (0x80).\n",
@@ -68,6 +70,20 @@ bool ParseOptions(int argc, char *argv[], ExampleConfig &config, int &position)
 {
     while (position < argc && std::strncmp(argv[position], "--", 2) == 0) {
         const char *option = argv[position];
+        if (std::strcmp(option, "--region") == 0) {
+            if (position + 1 >= argc || config.region.node_count >= MAX_SHMEM_REGION_NODE_NUM) {
+                return false;
+            }
+            const auto *host = argv[position + 1];
+            const auto length = std::strlen(host);
+            if (length == 0 || length >= MAX_HOST_NAME_DESC_LENGTH) {
+                return false;
+            }
+            std::memcpy(config.region.host_names[config.region.node_count++], host, length + 1);
+            config.providers.region = &config.region;
+            position += 2;
+            continue;
+        }
         uint64_t value{};
         if (position + 1 >= argc ||
             !ParseUnsigned(argv[position + 1], std::strcmp(option, "--flags") == 0 ? 0 : 10, value)) {

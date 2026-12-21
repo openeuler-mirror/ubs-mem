@@ -39,10 +39,17 @@ cmake --build build/multi-provider-test --target multi_provider_shmem_test --par
 ./build/multi-provider-test/test/tools/multi_provider_shmem_test \
     4 provider-0:0 128 provider-0:1 256 provider-1:0 128 provider-1:1 256
 
+# 仅允许 provider-0 和 reader 映射，两个 Socket 都来自 provider-0
+./build/multi-provider-test/test/tools/multi_provider_shmem_test \
+    --region provider-0 --region reader 2 provider-0:0 provider-0:1
+
 # cache 模式
 ./build/multi-provider-test/test/tools/multi_provider_shmem_test \
     --log-level 1 --flags 0 2 provider-0 64 provider-1 128
 ```
+
+每个 `--region` 指定一台物理主机，名单须包含所有提供节点，当前最多 16 台。不指定时使用全量节点。
+工具会在创建节点执行映射。若创建节点不在名单内，建池可成功，首次映射应失败。
 
 选项必须放在成员数前。日志级别：0=debug、1=info、2=warning、3=error、4=critical。
 `--flags` 接受十进制或 `0x` 十六进制创建 flags，不是映射时的 `MAP_*`。

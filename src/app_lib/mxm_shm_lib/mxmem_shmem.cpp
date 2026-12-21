@@ -1194,13 +1194,39 @@ static int ValidateParameters(const char *name, size_t size, mode_t, uint64_t fl
     return MXM_OK;
 }
 
+static int GetPoolRegionHosts(const ubs_mem_shmem_region_t *region, std::vector<std::string> &hosts)
+{
+    if (region == nullptr) {
+        return MXM_OK;
+    }
+    if (region->node_count == 0 || region->node_count > MAX_SHMEM_REGION_NODE_NUM) {
+        return MXM_ERR_PARAM_INVALID;
+    }
+    std::set<std::string> uniqueHosts;
+    for (uint32_t i = 0; i < region->node_count; ++i) {
+        const auto *host = region->host_names[i];
+        const auto length = strnlen(host, MAX_HOST_NAME_DESC_LENGTH);
+        if (length == 0 || length == MAX_HOST_NAME_DESC_LENGTH || !uniqueHosts.emplace(host, length).second) {
+            DBG_LOGERROR("Invalid or duplicate region host at index=" << i);
+            return MXM_ERR_PARAM_INVALID;
+        }
+        hosts.emplace_back(host, length);
+    }
+    return MXM_OK;
+}
+
 SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
                                                         const ubs_mem_providers_t *providers)
-{
+try {
     const auto ret = ValidateParameters(name, size, mode, flags, providers);
     if (ret != MXM_OK) {
         DBG_LOGERROR("Invalid parameters, name= " << name << " ret=" << ret);
         return GetErrCode(ret);
+    }
+    std::vector<std::string> regionHosts;
+    const auto regionRet = GetPoolRegionHosts(providers->region, regionHosts);
+    if (regionRet != MXM_OK) {
+        return GetErrCode(regionRet);
     }
     std::vector<uint32_t> socketIds;
     socketIds.reserve(providers->provider_count);
@@ -1218,13 +1244,15 @@ SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t
         }
     }
     const auto createRet = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(
-        name, static_cast<uint64_t>(size), mode, flags, socketIds, hostNames, hostSizes);
+        name, static_cast<uint64_t>(size), mode, flags, socketIds, hostNames, hostSizes, regionHosts);
     if (createRet != UBSM_OK) {
         DBG_LOGERROR("Multi-node shared memory pool allocation failed, name=" << name << ", ret=" << createRet);
         return GetErrCode(createRet);
     }
     DBG_LOGINFO("Allocate multi-node shared memory pool successfully, name=" << name);
     return GetErrCode(UBSM_OK);
+} catch (const std::bad_alloc &) {
+    return GetErrCode(MXM_ERR_MALLOC_FAIL);
 }
 
 SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name)

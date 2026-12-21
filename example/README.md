@@ -147,6 +147,9 @@ cmake --build build/examples --target 03_interleaved_shmem
 # 两个节点各提供两个 socket，总计 512 MiB
 ./build/examples/03_interleaved_shmem 4 provider-0:0 provider-0:1 provider-1:0 provider-1:1
 
+# 仅允许 provider-0 和 reader 映射，执行示例的主机也需在名单内才能完成映射
+./build/examples/03_interleaved_shmem --region provider-0 --region reader 2 provider-0:0 provider-0:1
+
 # 四个节点，总计 512 MiB
 ./build/examples/03_interleaved_shmem 4 provider-0 provider-1 provider-2 provider-3
 ```

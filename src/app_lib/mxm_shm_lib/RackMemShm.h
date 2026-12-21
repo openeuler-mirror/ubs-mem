@@ -34,7 +34,8 @@ public:
     uint32_t UbsMemShmCreateMultiNodePool(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
                                           const std::vector<uint32_t> &socketIds,
                                           const std::vector<std::string> &hostNames,
-                                          const std::vector<uint64_t> &hostSizes);
+                                          const std::vector<uint64_t> &hostSizes,
+                                          const std::vector<std::string> &regionHosts);
     uint32_t UbsMemShmDeleteMultiNodePool(const std::string &name);
 
     static uint32_t CheckRegionPar(const std::string &baseNid, const SHMRegionDesc &shmRegion);

@@ -1579,9 +1579,10 @@ std::mutex multiNodeMappingMutex;
 static int ProcessMultiNodeShmCreateRequest(const MultiNodeShmCreateRequest &request, CommonResponse &response,
                                             const MxmComUdsInfo &udsInfo)
 {
-    if (request.socketIds_.size() != request.hostNames_.size() ||
+    if (request.regionHosts_.size() > MAX_SHMEM_REGION_NODE_NUM ||
+        request.socketIds_.size() != request.hostNames_.size() ||
         std::find(request.socketIds_.begin(), request.socketIds_.end(), UINT32_MAX) != request.socketIds_.end()) {
-        DBG_LOGERROR("Invalid socket list for multi-node pool, name=" << request.name_);
+        DBG_LOGERROR("Invalid region or socket list for multi-node pool, name=" << request.name_);
         response.errCode_ = MXM_ERR_PARAM_INVALID;
         return MXM_ERR_PARAM_INVALID;
     }
@@ -1599,6 +1600,7 @@ static int ProcessMultiNodeShmCreateRequest(const MultiNodeShmCreateRequest &req
     param.socketIds = request.socketIds_;
     param.hostNames = request.hostNames_;
     param.hostSizes = request.hostSizes_;
+    param.regionHosts = request.regionHosts_;
     param.appContext.uid = udsInfo.uid;
     param.appContext.gid = udsInfo.gid;
     param.appContext.pid = udsInfo.pid;

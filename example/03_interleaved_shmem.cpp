@@ -29,8 +29,18 @@ constexpr size_t PROVIDER_SIZE = 128UL * 1024 * 1024;
 constexpr size_t INTERLEAVE_SIZE = 4UL * 1024 * 1024;
 constexpr size_t MEMBER_SUFFIX_LENGTH = 4;
 
-bool ParseProviders(int argc, char *argv[], ubs_mem_providers_t &providers)
+bool ParseProviders(int argc, char *argv[], ubs_mem_providers_t &providers, ubs_mem_shmem_region_t &region)
 {
+    while (argc >= 3 && std::strcmp(argv[1], "--region") == 0) {
+        const auto length = std::strlen(argv[2]);
+        if (length == 0 || length >= MAX_HOST_NAME_DESC_LENGTH || region.node_count >= MAX_SHMEM_REGION_NODE_NUM) {
+            return false;
+        }
+        std::memcpy(region.host_names[region.node_count++], argv[2], length + 1);
+        providers.region = &region;
+        argc -= 2;
+        argv += 2;
+    }
     if (argc < 4 || argv[1][0] < '0' || argv[1][0] > '9') {
         return false;
     }
@@ -163,9 +173,10 @@ int RunExample(const ubs_mem_providers_t &providers)
 int main(int argc, char *argv[])
 {
     ubs_mem_providers_t providers{};
-    if (!ParseProviders(argc, argv, providers)) {
+    ubs_mem_shmem_region_t region{};
+    if (!ParseProviders(argc, argv, providers, region)) {
         std::fprintf(stderr,
-                     "Usage: %s <count> <host[:socket]> ...\n"
+                     "Usage: %s [--region host]... <count> <host[:socket]> ...\n"
                      "Provide 2..%u distinct host/socket pairs; each pair contributes 128 MiB.\n",
                      argv[0], static_cast<unsigned int>(MAX_MULTINODE_PROVIDER_NUM));
         return 1;

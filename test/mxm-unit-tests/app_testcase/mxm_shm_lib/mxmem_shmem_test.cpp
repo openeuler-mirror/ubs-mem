@@ -145,12 +145,33 @@ static ubs_mem_providers_t BuildMultiNodeProviders()
     return providers;
 }
 
+TEST_F(UbsmemShmemAllocateTest, MultiNodeRejectsInvalidExplicitRegion)
+{
+    auto providers = BuildMultiNodeProviders();
+    ubs_mem_shmem_region_t region{};
+    providers.region = &region;
+    const auto create = [&]() {
+        return ubsmem_shmem_allocate_with_multi_provider("region_pool", 8UL << 20, valid_mode, 0, &providers);
+    };
+    EXPECT_EQ(create(), UBSM_ERR_PARAM_INVALID);
+    region.node_count = MAX_SHMEM_REGION_NODE_NUM + 1;
+    EXPECT_EQ(create(), UBSM_ERR_PARAM_INVALID);
+    region.node_count = 1;
+    EXPECT_EQ(create(), UBSM_ERR_PARAM_INVALID);
+    std::fill_n(region.host_names[0], MAX_HOST_NAME_DESC_LENGTH, 'a');
+    EXPECT_EQ(create(), UBSM_ERR_PARAM_INVALID);
+    const ubs_mem_shmem_region_t duplicate{2, {"host1", "host1"}};
+    providers.region = &duplicate;
+    EXPECT_EQ(create(), UBSM_ERR_PARAM_INVALID);
+}
+
 TEST_F(UbsmemShmemAllocateTest, MultiNodeBaseNameAccepts43BytesAndRejects44)
 {
     auto providers = BuildMultiNodeProviders();
-    MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
-               uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                           const std::vector<std::string> &, const std::vector<uint64_t> &))
+    MOCKER_CPP(
+        &RackMemShm::UbsMemShmCreateMultiNodePool,
+        uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
+                    const std::vector<std::string> &, const std::vector<uint64_t> &, const std::vector<std::string> &))
         .expects(once())
         .will(returnValue(static_cast<uint32_t>(MXM_OK)));
     const std::string accepted(MAX_SHM_NAME_BYTES - 4, 'a');
@@ -165,9 +186,10 @@ TEST_F(UbsmemShmemAllocateTest, MultiNodeRejectsDuplicateHostSocketBeforeIpc)
 {
     auto providers = BuildMultiNodeProviders();
     providers.providers[1] = providers.providers[0];
-    MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
-               uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                           const std::vector<std::string> &, const std::vector<uint64_t> &))
+    MOCKER_CPP(
+        &RackMemShm::UbsMemShmCreateMultiNodePool,
+        uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
+                    const std::vector<std::string> &, const std::vector<uint64_t> &, const std::vector<std::string> &))
         .expects(never());
     EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("duplicate_pool", 8UL * 1024 * 1024, valid_mode, 0, &providers),
               UBSM_ERR_PARAM_INVALID);
@@ -186,7 +208,8 @@ TEST_F(UbsmemShmemAllocateTest, MultiNodeAcceptsProviderCountsThrough256)
         }
         MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
                    uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                               const std::vector<std::string> &, const std::vector<uint64_t> &))
+                               const std::vector<std::string> &, const std::vector<uint64_t> &,
+                               const std::vector<std::string> &))
             .expects(count > MAX_MULTINODE_PROVIDER_NUM ? never() : once())
             .will(returnValue(static_cast<uint32_t>(MXM_OK)));
         EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("large_pool", count * 4UL * 1024 * 1024, valid_mode, 0,
@@ -200,9 +223,10 @@ TEST_F(UbsmemShmemAllocateTest, MultiNodeAcceptsProviderCountsThrough256)
 TEST_F(UbsmemShmemAllocateTest, MultiNodeRejectsLockModeBeforeIpc)
 {
     auto providers = BuildMultiNodeProviders();
-    MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
-               uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                           const std::vector<std::string> &, const std::vector<uint64_t> &))
+    MOCKER_CPP(
+        &RackMemShm::UbsMemShmCreateMultiNodePool,
+        uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
+                    const std::vector<std::string> &, const std::vector<uint64_t> &, const std::vector<std::string> &))
         .expects(never());
     EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("lock_pool", 8UL * 1024 * 1024, valid_mode, UBSM_FLAG_WITH_LOCK,
                                                         &providers),
@@ -214,9 +238,10 @@ TEST_F(UbsmemShmemAllocateTest, MultiNodeRejectsUnspecifiedPlaneBeforeIpc)
 {
     auto providers = BuildMultiNodeProviders();
     providers.providers[1].socket_id = UINT32_MAX;
-    MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
-               uint32_t(*)(RackMemShm *, const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                           const std::vector<std::string> &, const std::vector<uint64_t> &))
+    MOCKER_CPP(
+        &RackMemShm::UbsMemShmCreateMultiNodePool,
+        uint32_t(*)(RackMemShm *, const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
+                    const std::vector<std::string> &, const std::vector<uint64_t> &, const std::vector<std::string> &))
         .expects(never());
     EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("plane_pool", 8UL * 1024 * 1024, valid_mode, 0, &providers),
               UBSM_ERR_PARAM_INVALID);
@@ -227,14 +252,17 @@ TEST_F(UbsmemShmemAllocateTest, MultiNodeForwardsDifferentSocketsOnOneHost)
 {
     auto providers = BuildMultiNodeProviders();
     providers.providers[1] = providers.providers[0];
+    const ubs_mem_shmem_region_t region{1, {"host1"}};
+    providers.region = &region;
     for (const uint32_t socketId : {1u, 2u}) {
         providers.providers[1].socket_id = socketId;
-        MOCKER_CPP(
-            &RackMemShm::UbsMemShmCreateMultiNodePool,
-            uint32_t(*)(RackMemShm *, const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                        const std::vector<std::string> &, const std::vector<uint64_t> &))
+        MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
+                   uint32_t(*)(RackMemShm *, const std::string &, uint64_t, mode_t, uint64_t,
+                               const std::vector<uint32_t> &, const std::vector<std::string> &,
+                               const std::vector<uint64_t> &, const std::vector<std::string> &))
             .expects(once())
-            .with(any(), any(), any(), any(), any(), eq(std::vector<uint32_t>{0, socketId}), any(), any())
+            .with(any(), any(), any(), any(), any(), eq(std::vector<uint32_t>{0, socketId}), any(), any(),
+                  eq(std::vector<std::string>{"host1"}))
             .will(returnValue(static_cast<uint32_t>(UBSM_OK)));
         EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("plane_pool", 8UL * 1024 * 1024, valid_mode, 0, &providers),
                   UBSM_OK);
@@ -248,9 +276,10 @@ TEST_F(UbsmemShmemAllocateTest, MultiNodeCustomHostSizesSuccess)
     auto providers = BuildMultiNodeProviders();
     providers.providers[0].size = 4UL * 1024 * 1024;
     providers.providers[1].size = 8UL * 1024 * 1024;
-    MOCKER_CPP(&RackMemShm::UbsMemShmCreateMultiNodePool,
-               uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
-                           const std::vector<std::string> &, const std::vector<uint64_t> &))
+    MOCKER_CPP(
+        &RackMemShm::UbsMemShmCreateMultiNodePool,
+        uint32_t(*)(const std::string &, uint64_t, mode_t, uint64_t, const std::vector<uint32_t> &,
+                    const std::vector<std::string> &, const std::vector<uint64_t> &, const std::vector<std::string> &))
         .stubs()
         .will(returnValue(static_cast<uint32_t>(UBSM_OK)));
 

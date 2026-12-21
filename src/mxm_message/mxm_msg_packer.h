@@ -136,6 +136,12 @@ public:
         return valid_;
     }
 
+    // Mark a structurally readable message invalid when its schema checks fail.
+    void Invalidate() noexcept
+    {
+        valid_ = false;
+    }
+
     size_t Remaining() const noexcept
     {
         return static_cast<size_t>(inStream_.rdbuf()->in_avail());

@@ -915,11 +915,14 @@ struct MultiNodeShmCreateRequest : MsgBase {
     std::vector<uint32_t> socketIds_;
     std::vector<std::string> hostNames_;
     std::vector<uint64_t> hostSizes_;
+    std::vector<std::string> regionHosts_; // Empty only for unrestricted pools.
+    // A legacy decoder reads this tag as an oversized vector length and rejects the request.
+    static constexpr uint64_t REGION_FORMAT = 0x524547494F4E0001ULL;
 
     MultiNodeShmCreateRequest() : MsgBase{0, IPC_REQUEST_CREATE_MULTINODE_SHM, 0} {};
     MultiNodeShmCreateRequest(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
                               const std::vector<uint32_t> &socketIds, const std::vector<std::string> &hostNames,
-                              const std::vector<uint64_t> &hostSizes)
+                              const std::vector<uint64_t> &hostSizes, const std::vector<std::string> &regionHosts = {})
         : MsgBase{0, IPC_REQUEST_CREATE_MULTINODE_SHM, 0},
           name_(name),
           size_(size),
@@ -927,7 +930,8 @@ struct MultiNodeShmCreateRequest : MsgBase {
           flags_(flags),
           socketIds_(socketIds),
           hostNames_(hostNames),
-          hostSizes_(hostSizes){};
+          hostSizes_(hostSizes),
+          regionHosts_(regionHosts){};
 
     int32_t Serialize(NetMsgPacker &packer) const override
     {
@@ -938,9 +942,11 @@ struct MultiNodeShmCreateRequest : MsgBase {
         packer.Serialize(size_);
         packer.Serialize(mode_);
         packer.Serialize(flags_);
+        packer.Serialize(REGION_FORMAT);
         packer.Serialize(socketIds_);
         packer.Serialize(hostNames_);
         packer.Serialize(hostSizes_);
+        packer.Serialize(regionHosts_);
         return UBSM_OK;
     }
 
@@ -953,9 +959,20 @@ struct MultiNodeShmCreateRequest : MsgBase {
         unpacker.Deserialize(size_);
         unpacker.Deserialize(mode_);
         unpacker.Deserialize(flags_);
+        uint64_t format{};
+        unpacker.Deserialize(format);
+        if (format != REGION_FORMAT) {
+            unpacker.Invalidate();
+            return MXM_ERR_PARAM_INVALID;
+        }
         unpacker.Deserialize(socketIds_);
         unpacker.Deserialize(hostNames_);
         unpacker.Deserialize(hostSizes_);
+        unpacker.Deserialize(regionHosts_);
+        if (unpacker.Remaining() != 0) {
+            unpacker.Invalidate();
+            return MXM_ERR_PARAM_INVALID;
+        }
         return DeserializeResult(unpacker);
     }
 };

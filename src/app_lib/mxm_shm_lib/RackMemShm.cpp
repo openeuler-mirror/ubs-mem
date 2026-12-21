@@ -90,13 +90,14 @@ uint32_t RackMemShm::UbsMemShmCreateWithProvider(const ubs_mem_provider_t *srcLo
 uint32_t RackMemShm::UbsMemShmCreateMultiNodePool(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
                                                   const std::vector<uint32_t> &socketIds,
                                                   const std::vector<std::string> &hostNames,
-                                                  const std::vector<uint64_t> &hostSizes)
+                                                  const std::vector<uint64_t> &hostSizes,
+                                                  const std::vector<std::string> &regionHosts)
 {
     DBG_LOGDEBUG("Start to create multi-node shared memory, name=" << name << ", size=" << size << ", flags=" << flags
                                                                    << ", mode=" << mode
                                                                    << ", hostCount=" << hostNames.size());
-    const auto ret =
-        ShmIpcCommand::IpcCallShmCreateMultiNodePool(name, size, mode, flags, socketIds, hostNames, hostSizes);
+    const auto ret = ShmIpcCommand::IpcCallShmCreateMultiNodePool(name, size, mode, flags, socketIds, hostNames,
+                                                                  hostSizes, regionHosts);
     if (ret != UBSM_OK) {
         DBG_LOGERROR("IPC call to create multi-node shared memory failed, name=" << name << ", ret=" << ret);
         return ret;

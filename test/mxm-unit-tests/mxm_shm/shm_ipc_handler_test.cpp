@@ -132,6 +132,22 @@ static void MockMultiNodeMapDiscovery()
     MockMultiNodeMapRecords();
 }
 
+TEST_F(ShmIpcHandlerTestSuite, MultiNodeRegionAttachFailureStopsBeforeReturningMemory)
+{
+    MockMultiNodeMapDiscovery();
+    MOCKER_CPP(&ock::mxm::UbseMemAdapter::ShmAttach,
+               int (*)(const std::string &, const ock::mxm::ubse_user_info_t &, ock::mxm::AttachShmResult &))
+        .expects(once())
+        .will(returnValue(static_cast<int>(MXM_ERR_UBSE_INNER)));
+    MultiNodeShmMapRequest request{"multi_map", 8UL << 20, PROT_READ};
+    MultiNodeShmMapResponse response;
+    MxmComUdsInfo info{1234, 1000, 1000};
+    EXPECT_EQ(MxmServerMsgHandle::ShmMapMultiNodePool(&request, &response, info), MXM_ERR_UBSE_INNER);
+    EXPECT_EQ(response.errCode_, MXM_ERR_UBSE_INNER);
+    EXPECT_TRUE(response.memIds_.empty());
+    GlobalMockObject::verify();
+}
+
 TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapSuccess)
 {
     MockMultiNodeMapDiscovery();

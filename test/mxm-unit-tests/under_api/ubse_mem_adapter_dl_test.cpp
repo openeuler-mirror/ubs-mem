@@ -306,12 +306,14 @@ static std::vector<std::string> rollbackDeletedMembers;
 static std::vector<DelayRemovedKey> scheduledPoolCleanup;
 static uint32_t poolTopologyCount = 3;
 static bool poolTopologyAliases = false;
+static bool poolDuplicateHostname = false;
 static int32_t thirdCreateResult = UBS_ERR_NOT_SUPPORTED;
 static uint64_t failedCreateSeqNo{};
 static bool failFirstRollback = true;
 static std::vector<uint32_t> poolCreatedNodeIds;
 static std::vector<uint32_t> poolCreatedSockets;
 static std::vector<uint64_t> poolCreatedSizes;
+static std::vector<std::vector<uint32_t>> poolRegions;
 
 static int32_t ListPoolTestNodes(ubs_topo_node_t **nodes, uint32_t *count)
 {
@@ -321,7 +323,7 @@ static int32_t ListPoolTestNodes(ubs_topo_node_t **nodes, uint32_t *count)
         return UBS_ERR_NOT_SUPPORTED;
     }
     for (uint32_t index = 0; index < *count; ++index) {
-        const auto name = "node" + std::to_string(index + 1);
+        const auto name = "node" + std::to_string(poolDuplicateHostname && index == 2 ? 2 : index + 1);
         if (strcpy_s((*nodes)[index].host_name, sizeof((*nodes)[index].host_name), name.c_str()) != EOK) {
             free(*nodes);
             *nodes = nullptr;
@@ -333,7 +335,7 @@ static int32_t ListPoolTestNodes(ubs_topo_node_t **nodes, uint32_t *count)
     return UBS_SUCCESS;
 }
 
-static int32_t FailThirdPoolCreate(const char *name, uint8_t *userInfo, uint64_t, const ubs_mem_nodes_t *,
+static int32_t FailThirdPoolCreate(const char *name, uint8_t *userInfo, uint64_t, const ubs_mem_nodes_t *region,
                                    const ubs_mem_lender_t *lender)
 {
     ubse_user_info_t info{};
@@ -343,6 +345,9 @@ static int32_t FailThirdPoolCreate(const char *name, uint8_t *userInfo, uint64_t
     if (thirdCreateResult != UBS_SUCCESS && rollbackCreatedMembers.size() == 2) {
         failedCreateSeqNo = info.seqNo;
         return thirdCreateResult;
+    }
+    if (region != nullptr) {
+        poolRegions.emplace_back(region->slot_ids, region->slot_ids + region->node_cnt);
     }
     rollbackCreatedMembers.emplace_back(name, info.seqNo);
     poolCreatedNodeIds.emplace_back(lender->slot_id);
@@ -467,6 +472,145 @@ TEST_F(UbseMemAdapterDlTest, MultiNodeEngineTimeoutSchedulesThirdMemberAndRollsB
     EXPECT_FALSE(key.isLease);
     EXPECT_TRUE(key.timeOutScene);
     EXPECT_EQ(key.appCtx.pid, param.appContext.pid);
+}
+
+TEST_F(UbseMemAdapterDlTest, MultiNodeRegionUsesSameSlotsForAllMembers)
+{
+    UbseMemAdapter::Destroy();
+    poolTopologyCount = 3;
+    poolTopologyAliases = false;
+    MOCKER(SystemAdapter::DlSym).stubs().will(invoke(PoolRollbackSymbols));
+    MultiNodeShmCreateParam param{};
+    param.name = "region_pool";
+    param.mode = 0600;
+    param.size = 8UL << 20;
+    param.hostNames = {"node1", "node1"};
+    param.socketIds = {0, 1};
+    param.appContext = AppContext{100, 200, 300};
+    for (const auto &hosts : std::vector<std::vector<std::string>>{{}, {"node1"}, {"node3", "node1"}}) {
+        rollbackCreatedMembers.clear();
+        poolRegions.clear();
+        param.regionHosts = hosts;
+        EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_OK);
+        EXPECT_EQ(rollbackCreatedMembers.size(), 2U);
+        if (hosts.empty()) {
+            EXPECT_TRUE(poolRegions.empty());
+        } else {
+            const auto slots = hosts.size() == 1 ? std::vector<uint32_t>{1} : std::vector<uint32_t>{3, 1};
+            EXPECT_EQ(poolRegions, std::vector<std::vector<uint32_t>>(2, slots));
+        }
+    }
+    UbseMemAdapter::Destroy();
+}
+
+TEST_F(UbseMemAdapterDlTest, MultiNodeRejectsAmbiguousNamesOnlyWhenRequested)
+{
+    UbseMemAdapter::Destroy();
+    poolTopologyCount = 3;
+    poolTopologyAliases = false;
+    poolDuplicateHostname = true; // node2 identifies both slot 2 and slot 3.
+    rollbackCreatedMembers.clear();
+    MOCKER(SystemAdapter::DlSym).stubs().will(invoke(PoolRollbackSymbols));
+    MultiNodeShmCreateParam param{};
+    param.name = "ambiguous_pool";
+    param.mode = 0600;
+    param.size = 8UL << 20;
+    param.appContext = AppContext{100, 200, 300};
+    param.hostNames = {"node1", "node2"};
+    param.socketIds = {0, 1};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_PARAM_INVALID);
+    param.hostNames = {"node1", "node1"};
+    param.regionHosts = {"node1", "node2"};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_PARAM_INVALID);
+    EXPECT_TRUE(rollbackCreatedMembers.empty());
+    param.regionHosts = {"node1"};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_OK);
+    EXPECT_EQ(rollbackCreatedMembers.size(), 2U);
+    poolDuplicateHostname = false;
+    UbseMemAdapter::Destroy();
+}
+
+TEST_F(UbseMemAdapterDlTest, MultiNodePassesFullRegionToBothProviderHosts)
+{
+    UbseMemAdapter::Destroy();
+    poolTopologyCount = UBS_MEM_MAX_SLOT_NUM;
+    poolTopologyAliases = false;
+    rollbackCreatedMembers.clear();
+    poolRegions.clear();
+    MOCKER(SystemAdapter::DlSym).stubs().will(invoke(PoolRollbackSymbols));
+    MultiNodeShmCreateParam param{};
+    param.name = "full_region";
+    param.mode = 0600;
+    param.size = 8UL << 20;
+    param.appContext = AppContext{100, 200, 300};
+    std::vector<uint32_t> expectedSlots;
+    for (uint32_t slot = 1; slot <= UBS_MEM_MAX_SLOT_NUM; ++slot) {
+        param.regionHosts.emplace_back("node" + std::to_string(slot));
+        expectedSlots.push_back(slot);
+    }
+    param.hostNames = {param.regionHosts.front(), param.regionHosts.back()};
+    param.socketIds = {0, 1};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_OK);
+    EXPECT_EQ(poolRegions, std::vector<std::vector<uint32_t>>(2, expectedSlots));
+    UbseMemAdapter::Destroy();
+}
+
+static int32_t RejectRegionAttach(const char *, const ubs_mem_fd_owner_t *, mode_t, ubs_mem_shm_desc_t **)
+{
+    return UBS_ENGINE_ERR_INTERNAL;
+}
+
+static void *RegionAttachSymbols(void *handle, const char *name)
+{
+    if (strcmp(name, "ubs_mem_shm_attach") == 0) {
+        return reinterpret_cast<void *>(RejectRegionAttach);
+    }
+    return dlsym(handle, name);
+}
+
+TEST_F(UbseMemAdapterDlTest, MultiNodeRegionAttachInternalErrorMapsToUbseError)
+{
+    UbseMemAdapter::Destroy();
+    MOCKER(SystemAdapter::DlSym).stubs().will(invoke(RegionAttachSymbols));
+    ubse_user_info_t userInfo{};
+    userInfo.flag = UBSM_INNER_FLAG_MULTINODE;
+    AttachShmResult result{};
+    const auto ret = UbseMemAdapter::ShmAttach("region_pool", userInfo, result);
+    EXPECT_EQ(ret, MXM_ERR_UBSE_INNER);
+    EXPECT_EQ(ock::mxmd::GetErrCode(ret), UBSM_ERR_UBSE);
+    EXPECT_TRUE(result.memIds.empty());
+    UbseMemAdapter::Destroy();
+}
+
+TEST_F(UbseMemAdapterDlTest, MultiNodeRejectsInvalidRegionBeforeFirstCreate)
+{
+    UbseMemAdapter::Destroy();
+    rollbackCreatedMembers.clear();
+    poolTopologyCount = 3;
+    poolTopologyAliases = false;
+    MOCKER(SystemAdapter::DlSym).stubs().will(invoke(PoolRollbackSymbols));
+    MultiNodeShmCreateParam param{};
+    param.name = "invalid_region";
+    param.mode = 0600;
+    param.size = 8UL << 20;
+    param.hostNames = {"node1", "node2"};
+    param.socketIds = {0, 1};
+    param.regionHosts = {"node1"};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_PARAM_INVALID);
+    param.regionHosts = {"node1", "node2", "missing"};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_SHM_NOT_FOUND);
+    param.regionHosts = {"node1", "node2", "node1"};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_PARAM_INVALID);
+    poolTopologyAliases = true;
+    param.regionHosts = {"node1", "node2"};
+    EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_PARAM_INVALID);
+    poolTopologyAliases = false;
+    if (UBS_MEM_MAX_SLOT_NUM < MAX_SHMEM_REGION_NODE_NUM) {
+        param.regionHosts.resize(UBS_MEM_MAX_SLOT_NUM + 1);
+        EXPECT_EQ(UbseMemAdapter::CreateMultiNodeShmPool(param), MXM_ERR_UBSE_NOT_SUPPORTED);
+    }
+    EXPECT_TRUE(rollbackCreatedMembers.empty());
+    UbseMemAdapter::Destroy();
 }
 
 TEST_F(UbseMemAdapterDlTest, MultiNodeCreatesEachSocketWithItsOwnSizeInOrder)

@@ -34,6 +34,8 @@ extern "C" {
 #define MAX_MULTINODE_HOST_NUM 256
 /** Maximum number of distinct host/socket pairs per shared-memory pool. */
 #define MAX_MULTINODE_PROVIDER_NUM 256
+/** Public region capacity. The installed UBSE may support fewer explicitly selected hosts. */
+#define MAX_SHMEM_REGION_NODE_NUM 256
 /** Maximum number of NUMA nodes returned for one host. */
 #define MAX_NUMA_NUM 32
 /** Size of the reserved extension area in ubsmem_numa_mem_t. */
@@ -326,9 +328,17 @@ typedef struct {
     size_t size;        /* Bytes, used only with UBSM_FLAG_MULTINODE_CUSTOM_SIZE. */
 } ubs_mem_shmem_provider_t;
 
+/** Physical hosts allowed to map every member of a shared-memory pool. */
+typedef struct {
+    uint32_t node_count;
+    char host_names[MAX_SHMEM_REGION_NODE_NUM][MAX_HOST_NAME_DESC_LENGTH];
+} ubs_mem_shmem_region_t;
+
 typedef struct {
     uint32_t provider_count; /* Number of active members, from 2 to MAX_MULTINODE_PROVIDER_NUM. */
     ubs_mem_shmem_provider_t providers[MAX_MULTINODE_PROVIDER_NUM];
+    /** NULL selects the entire cluster. Valid only for the duration of the allocation call. */
+    const ubs_mem_shmem_region_t *region;
 } ubs_mem_providers_t;
 
 #ifdef __cplusplus

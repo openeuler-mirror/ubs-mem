@@ -471,6 +471,7 @@ int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mod
 
 ```C++
 #define MAX_MULTINODE_PROVIDER_NUM 256
+#define MAX_SHMEM_REGION_NODE_NUM 256
 #define MAX_HOST_NAME_DESC_LENGTH 64
 
 typedef struct {
@@ -480,8 +481,14 @@ typedef struct {
 } ubs_mem_shmem_provider_t;
 
 typedef struct {
+    uint32_t node_count;
+    char host_names[MAX_SHMEM_REGION_NODE_NUM][MAX_HOST_NAME_DESC_LENGTH];
+} ubs_mem_shmem_region_t;
+
+typedef struct {
     uint32_t provider_count;
     ubs_mem_shmem_provider_t providers[MAX_MULTINODE_PROVIDER_NUM];
+    const ubs_mem_shmem_region_t *region;
 } ubs_mem_providers_t;
 ```
 
@@ -491,12 +498,28 @@ typedef struct {
 |providers[i].host_name|非空主机名，在 64 字节内以 NUL 结尾。|
 |providers[i].socket_id|该主机上的 Socket ID，0 为有效值，禁止使用 `UINT32_MAX`。NUMA 节点和端口由 UBSE 选择。|
 |providers[i].size|当前成员的请求字节数，仅在自定义容量模式下使用。|
+|region|指向允许映射整池的物理主机名单。传 `NULL` 时使用集群全量节点。结构体和名单须在调用返回前保持有效。|
+|region->node_count|显式名单中的主机数。SDK 预留 256 项，当前 UBSE 支持 1～16 台。|
+|region->host_names[i]|非空、64 字节内以 NUL 结尾的主机名，不带 Socket。主机名和解析后的 Slot ID 均不得重复。|
+
+**映射范围**
+
+请将 `ubs_mem_providers_t` 初始化为零，再填写成员及可选的 `region`。同一主机的多个 Socket 只需在名单中登记一次。所有提供主机都必须在名单内，创建主机可以不在名单内。创建成功后范围固定，顺序映射和交织映射均受此限制，原有 Unix 权限检查仍然生效。
+
+- 提供者列表或映射名单中的主机名若在拓扑中对应多个 Slot ID，创建返回 `UBSM_ERR_PARAM_INVALID`。未使用的同名主机不影响创建。
+- 显式空名单、超过 256 项、重复主机或遗漏提供节点时返回 `UBSM_ERR_PARAM_INVALID`。主机不存在时返回 `UBSM_ERR_NOT_FOUND`。
+- 有效名单超过当前 UBSE 上限时返回 `UBSM_ERR_NOT_SUPPORTED`。系统不会自动补充节点或退回全量范围。
+- 范围外节点在导入时被 UBSE 拒绝。UBSE 返回 1005 时，映射接口返回 `UBSM_ERR_UBSE`，该错误也可能表示其他底层故障。
 
 **调用示例**
 
-从两台主机各选两个 Socket，按数组顺序创建 32 GiB 的共享池。若只需要一台主机的两个 Socket，可仅保留前两项，将成员数改为 2，总容量改为 12 GiB。
+从两台主机各选两个 Socket，按数组顺序创建 32 GiB 的共享池。仅允许 nodeA、nodeB 和 nodeC 映射。nodeC 只使用内存，无须提供内存。
 
 ```c
+const ubs_mem_shmem_region_t region = {
+    .node_count = 3,
+    .host_names = {"nodeA", "nodeB", "nodeC"},
+};
 ubs_mem_providers_t providers = {
     .provider_count = 4,
     .providers = {
@@ -505,6 +528,7 @@ ubs_mem_providers_t providers = {
         {"nodeB", 0, 8ULL << 30},
         {"nodeB", 1, 12ULL << 30},
     },
+    .region = &region,
 };
 int ret = ubsmem_shmem_allocate_with_multi_provider(
     "pool", 32ULL << 30, 0660, UBSM_FLAG_MULTINODE_CUSTOM_SIZE, &providers);

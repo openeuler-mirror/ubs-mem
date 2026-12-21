@@ -35,7 +35,8 @@ public:
     static uint32_t IpcCallShmCreateMultiNodePool(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
                                                   const std::vector<uint32_t> &socketIds,
                                                   const std::vector<std::string> &hostNames,
-                                                  const std::vector<uint64_t> &hostSizes);
+                                                  const std::vector<uint64_t> &hostSizes,
+                                                  const std::vector<std::string> &regionHosts);
     static uint32_t IpcCallShmDeleteMultiNodePool(const std::string &name);
     static uint32_t IpcCallShmMapMultiNodePool(const std::string &name, uint64_t size, int prot,
                                                MultiNodeShmMapResponse &response);

@@ -165,7 +165,10 @@ SHMEM_API int ubsmem_shmem_allocate_with_provider(const ubs_mem_provider_t *src_
  * UBSM_FLAG_MULTINODE_CUSTOM_SIZE to use providers->providers[i].size.
  * @param providers [in] Ordered list of 2 to MAX_MULTINODE_PROVIDER_NUM distinct host/socket pairs.
  * Each host name must be non-empty and null-terminated. Each socket_id must be explicit (not UINT32_MAX).
- * A single host may supply multiple members on different sockets.
+ * A single host may supply multiple members on different sockets. Zero-initialize the provider set.
+ * providers->region is NULL for all hosts, or points to a nonempty list of distinct host names including every
+ * provider host. The creator need not be listed. The current UBSE supports up to 16 explicit hosts.
+ * The region is fixed at creation. Mapping also requires the usual Unix permissions.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
 SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
