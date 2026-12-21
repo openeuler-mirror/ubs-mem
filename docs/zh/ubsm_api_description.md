@@ -1098,11 +1098,48 @@ typedef struct {
 |0|操作成功。|
 |非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
 
+#### ubsmem_lease_malloc_with_multi_provider
+
+申请一段连续的私有内存，按数组顺序映射 2～16 个远端提供位置。每个位置由 `slot_id`、`socket_id`、`numa_id` 确定，`port_id` 选择链路。同一节点可指定不同 Socket 或 NUMA。重复位置、包含本节点、任一成员申请或映射失败时，整单失败。
+
+```c
+int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers,
+                                             size_t size, uint64_t flags, void **local_ptr);
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `providers` | `provider_count` 为位置数。每项的 `location` 沿用单位置借用参数 |
+| `size` | 整池字节数，每个位置的份额必须为正且按 4 MiB 对齐 |
+| `flags` | 传 0 时按位置均分且要求能整除。传 `UBSM_FLAG_MULTINODE_CUSTOM_SIZE` 时各项 `size` 之和必须等于总容量。仅支持普通 FD 模式 |
+| `local_ptr` | 成功返回 `UBSM_OK` 后取得整池基址。失败时不返回部分映射 |
+
+以下示例假设 SDK 已初始化，指定位置均为可借用的远端位置。
+
+```c
+ubs_mem_lease_providers_t providers = {
+    .provider_count = 2,
+    .providers = {
+        {.location = {1, 0, 0, 0}, .size = 4ULL << 30},
+        {.location = {2, 0, 0, 0}, .size = 8ULL << 30},
+    }
+};
+void *base = NULL;
+int ret = ubsmem_lease_malloc_with_multi_provider(&providers, 12ULL << 30,
+                                                 UBSM_FLAG_MULTINODE_CUSTOM_SIZE, &base);
+if (ret == UBSM_OK) {
+    /* 使用完毕并停止所有访问后整体释放。 */
+    ret = ubsmem_lease_free(base);
+}
+```
+
+需要配套升级 SDK 和 ubsmd。部分归还失败时保留原基址用于重试，应用不得继续访问该地址。
+
 #### ubsmem\_lease\_free
 
 **接口功能**
 
-释放通过ubsmem\_lease\_malloc、ubsmem\_lease\_malloc\_with\_location申请的内存。
+释放普通、指定位置或多位置借用接口申请的整段内存。
 
 **接口格式**
 
@@ -1114,7 +1151,7 @@ int ubsmem_lease_free(void *local_ptr);
 
 |参数名|数据类型|参数类型|描述|
 |--|--|--|--|
-|local_ptr|void *|入参|通过 ubsmem_lease_malloc 或 ubsmem_lease_malloc_with_location 申请的内存指针。|
+|local_ptr|void *|入参|借用接口返回的完整映射基址。|
 
 >[!NOTE] 说明
 >

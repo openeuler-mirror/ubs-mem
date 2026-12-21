@@ -272,4 +272,105 @@ TEST_F(MLSIpcHandlerTest, TestRecoveryDeletesUnfinishedBufferedRecord)
                            [](const MemLeaseInfo &record) { return record.first.name == "STALE_BUFFERED_LEASE"; }),
               records.end());
 }
+
+TEST_F(MLSIpcHandlerTest, MultiLeaseRejectsLocalMemberBeforeBorrowing)
+{
+    MultiLeaseRequest request;
+    request.size = 8ULL << 20;
+    request.providers.provider_count = 2;
+    request.providers.providers[0].location.slot_id = 1;
+    request.providers.providers[1].location.slot_id = 2;
+    MOCKER(UbseMemAdapter::EnsureGetLocalNodeId).stubs().with(outBound(2U)).will(returnValue(0));
+    MOCKER(UbseMemAdapter::LeaseMallocWithLoc).expects(never());
+    MultiLeaseResponse response;
+    EXPECT_EQ(MXM_ERR_UBSE_NOT_SUPPORTED, MxmServerMsgHandle::AppMallocMulti(&request, &response, {}));
+    EXPECT_TRUE(response.members.empty());
+}
+
+TEST_F(MLSIpcHandlerTest, MultiLeaseWireFormatPreservesSocketAndRejectsTruncation)
+{
+    MultiLeaseRequest request;
+    request.size = 8ULL << 20;
+    request.providers.provider_count = 2;
+    request.providers.providers[0].location = {1, 0, 0, 0};
+    request.providers.providers[1].location = {1, 1, 1, 0};
+    NetMsgPacker packer;
+    ASSERT_EQ(UBSM_OK, request.Serialize(packer));
+    MultiLeaseRequest decoded;
+    NetMsgUnpacker wire(packer.String());
+    ASSERT_EQ(UBSM_OK, decoded.Deserialize(wire));
+    EXPECT_EQ(MXM_OK, decoded.Validate());
+    EXPECT_EQ(1U, decoded.providers.providers[1].location.socket_id);
+    EXPECT_EQ(4ULL << 20, decoded.MemberSize(1));
+    NetMsgUnpacker truncated(packer.String().substr(0, packer.String().size() - 1));
+    EXPECT_NE(UBSM_OK, decoded.Deserialize(truncated));
+}
+
+static int MockRemoteLease(const LeaseMallocWithLocParam &param, ock::ubsm::LeaseMallocResult &result)
+{
+    if (param.slotId == 3) {
+        return MXM_ERR_UBSE_INNER;
+    }
+    result.slotId = param.slotId;
+    result.numaId = -1;
+    result.unitSize = param.size;
+    result.memIds = {param.slotId};
+    return MXM_OK;
+}
+
+TEST_F(MLSIpcHandlerTest, MultiLeaseReturnsOrderedMembersAndRollsBackPartialFailure)
+{
+    MultiLeaseRequest request;
+    request.size = 12ULL << 20;
+    request.flags = UBSM_FLAG_MULTINODE_CUSTOM_SIZE;
+    request.providers.provider_count = 2;
+    request.providers.providers[0] = {{2, 0, 0, 0}, 8ULL << 20};
+    request.providers.providers[1] = {{1, 0, 0, 0}, 4ULL << 20};
+    MOCKER(UbseMemAdapter::EnsureGetLocalNodeId).stubs().with(outBound(0U)).will(returnValue(0));
+    MOCKER(UbseMemAdapter::LeaseMallocWithLoc).stubs().will(invoke(MockRemoteLease));
+    MOCKER(UbseMemAdapter::LeaseFree).expects(once()).will(returnValue(0));
+    MxmComUdsInfo caller{};
+    caller.pid = 81234;
+    auto &manager = MLSManager::GetInstance();
+    MultiLeaseResponse response;
+    ASSERT_EQ(MXM_OK, MxmServerMsgHandle::AppMallocMulti(&request, &response, caller));
+    NetMsgPacker packer;
+    ASSERT_EQ(UBSM_OK, response.Serialize(packer));
+    NetMsgUnpacker wire(packer.String());
+    MultiLeaseResponse decoded;
+    ASSERT_EQ(UBSM_OK, decoded.Deserialize(wire));
+    ASSERT_EQ(2U, decoded.members.size());
+    EXPECT_EQ(std::vector<uint64_t>({2}), decoded.members[0].memIds_);
+    EXPECT_EQ(std::vector<uint64_t>({1}), decoded.members[1].memIds_);
+    EXPECT_NE(decoded.members[0].name_, decoded.members[1].name_);
+    for (auto &member : decoded.members) {
+        EXPECT_EQ(MXM_OK, manager.DeleteUsedMem(member.name_));
+    }
+
+    request.providers.providers[1].location.slot_id = 3;
+    MultiLeaseResponse failed;
+    EXPECT_EQ(MXM_ERR_UBSE_INNER, MxmServerMsgHandle::AppMallocMulti(&request, &failed, caller));
+    EXPECT_TRUE(failed.members.empty());
+    EXPECT_TRUE(manager.GetUsedMemByPid(caller.pid).empty());
+}
+
+TEST_F(MLSIpcHandlerTest, MultiLeaseRollsBackAcquiredMembersOnMetadataException)
+{
+    MultiLeaseRequest request;
+    request.size = 8ULL << 20;
+    request.providers.provider_count = 2;
+    request.providers.providers[0].location.slot_id = 1;
+    request.providers.providers[1].location.slot_id = 2;
+    MOCKER(UbseMemAdapter::EnsureGetLocalNodeId).stubs().with(outBound(0U)).will(returnValue(0));
+    MOCKER(UbseMemAdapter::LeaseMallocWithLoc).stubs().will(invoke(MockRemoteLease));
+    using Finish = int (*)(MLSManager *, const std::string &, int64_t, size_t, uint32_t, const std::vector<uint64_t> &);
+    MOCKER_CPP(&MLSManager::FinishAddUsedMem, Finish).stubs().will(throws(std::bad_alloc()));
+    MOCKER(UbseMemAdapter::LeaseFree).expects(exactly(2)).will(returnValue(0));
+    MxmComUdsInfo caller{};
+    caller.pid = 81235;
+    MultiLeaseResponse response;
+    EXPECT_EQ(MXM_ERR_UBSE_INNER, MxmServerMsgHandle::AppMallocMulti(&request, &response, caller));
+    EXPECT_TRUE(response.members.empty());
+    EXPECT_TRUE(MLSManager::GetInstance().GetUsedMemByPid(caller.pid).empty());
+}
 } // namespace UT

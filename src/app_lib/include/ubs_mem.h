@@ -366,9 +366,20 @@ SHMEM_API int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_lo
                                                 void **local_ptr);
 
 /**
+ * @brief Lease one contiguous private FD mapping from 2 to MAX_LEASE_PROVIDER_NUM remote locations.
+ * @param providers [in] Ordered locations. Each (slot, socket, NUMA) must be unique. Local slots are unsupported.
+ * @param size [in] Total bytes. Each share must be positive and 4 MiB aligned.
+ * @param flags [in] 0 for equal shares, or UBSM_FLAG_MULTINODE_CUSTOM_SIZE for explicit shares summing to size.
+ * @param local_ptr [out] Receives the base only on success. Release the entire lease with ubsmem_lease_free().
+ * @return UBSM_OK on success, otherwise an error code. No substitute providers or partial allocations are returned.
+ */
+SHMEM_API int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers, size_t size,
+                                                       uint64_t flags, void **local_ptr);
+
+/**
  * @brief Release leased memory.
  *
- * @param local_ptr [in] Exact address returned by ubsmem_lease_malloc() or ubsmem_lease_malloc_with_location().
+ * @param local_ptr [in] Exact base address returned by any ubsmem_lease_malloc* API.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
 SHMEM_API int ubsmem_lease_free(void *local_ptr);

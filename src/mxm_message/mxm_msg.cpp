@@ -33,6 +33,10 @@ static std::unordered_map<int16_t, MsgBaseFunc> requestMap = {
      []() {
          return new (std::nothrow) AppMallocMemoryWithLocRequest();
      }},
+    {IPC_MALLOC_MEMORY_MULTI,
+     []() {
+         return new (std::nothrow) MultiLeaseRequest();
+     }},
     {IPC_FREE_RACKMEM,
      []() {
          return new (std::nothrow) AppFreeMemoryRequest();
@@ -162,6 +166,10 @@ static std::unordered_map<int16_t, MsgBaseFunc> responseMap = {
     {IPC_MALLOC_MEMORY,
      []() {
          return new (std::nothrow) AppMallocMemoryResponse();
+     }},
+    {IPC_MALLOC_MEMORY_MULTI,
+     []() {
+         return new (std::nothrow) MultiLeaseResponse();
      }},
     {IPC_MALLOC_MEMORY_LOC,
      []() {

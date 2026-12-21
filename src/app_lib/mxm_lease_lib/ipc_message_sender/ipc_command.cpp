@@ -48,6 +48,12 @@ uint32_t IpcCommand::AppMallocMemoryWithLoc(std::shared_ptr<AppMallocMemoryWithL
     return UBSM_OK;
 }
 
+uint32_t IpcCommand::AppMallocMulti(MultiLeaseRequest &request, MultiLeaseResponse &response)
+{
+    auto ret = IpcProxy::GetInstance().Ipc(&request, &response, IPC_MALLOC_MEMORY_MULTI);
+    return ret == MXM_OK ? static_cast<uint32_t>(response.errCode_) : ret;
+}
+
 uint32_t IpcCommand::AppFreeMemory(const std::string &regionName, const std::string &name,
                                    const std::vector<mem_id> &memIds)
 {

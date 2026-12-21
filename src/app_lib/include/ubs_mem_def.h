@@ -289,6 +289,19 @@ typedef struct {
     uint32_t port_id;
 } ubs_mem_location_t;
 
+/** Maximum number of remote locations in one private lease. */
+#define MAX_LEASE_PROVIDER_NUM 16
+
+typedef struct {
+    ubs_mem_location_t location;
+    size_t size; /**< Bytes from this location when UBSM_FLAG_MULTINODE_CUSTOM_SIZE is set. */
+} ubs_mem_lease_provider_t;
+
+typedef struct {
+    uint32_t provider_count;
+    ubs_mem_lease_provider_t providers[MAX_LEASE_PROVIDER_NUM];
+} ubs_mem_lease_providers_t;
+
 /** Provider selector for ubsmem_shmem_allocate_with_provider(). */
 typedef struct {
     /** Required null-terminated provider host name. */

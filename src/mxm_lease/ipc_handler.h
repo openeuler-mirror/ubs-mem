@@ -27,6 +27,7 @@ class MxmServerMsgHandle {
 public:
     static int AppMallocMemory(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo);
     static int AppMallocMemoryWithLoc(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo);
+    static int AppMallocMulti(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo);
     static int AppFreeMemory(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo);
     static int AppQueryClusterInfo(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo);
     static int AppForceFreeCachedMemory(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo);

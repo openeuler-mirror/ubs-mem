@@ -369,6 +369,27 @@ static void CapturePoolCleanup(UBSMemMonitor *, const DelayRemovedKey &key)
     scheduledPoolCleanup.push_back(key);
 }
 
+TEST_F(UbseMemAdapterDlTest, LocatedFdEngineTimeoutSchedulesReconciliation)
+{
+    scheduledPoolCleanup.clear();
+    MOCKER(UbseMemAdapter::MemFdCreateWithLender).expects(once()).will(returnValue(int32_t(UBS_ENGINE_ERR_TIMEOUT)));
+    MOCKCPP_NS::mockAPI("AddDelayRemoveRecord", reinterpret_cast<void (*)(UBSMemMonitor *, const DelayRemovedKey &)>(
+                                                    &UBSMemMonitor::AddDelayRemoveRecord))
+        .expects(once())
+        .will(invoke(CapturePoolCleanup));
+    LeaseMallocWithLocParam param{};
+    param.name = "lease_engine_timeout";
+    param.size = TEST_SHM_SIZE;
+    param.isNuma = false;
+    LeaseMallocResult result{};
+    EXPECT_EQ(UBS_ERR_TIMED_OUT, UbseMemAdapter::LeaseMallocWithLoc(param, result));
+    UbseMemAdapter::Destroy();
+    ASSERT_EQ(1U, scheduledPoolCleanup.size());
+    EXPECT_EQ(param.name, scheduledPoolCleanup.front().name);
+    EXPECT_TRUE(scheduledPoolCleanup.front().isLease);
+    EXPECT_TRUE(scheduledPoolCleanup.front().timeOutScene);
+}
+
 TEST_F(UbseMemAdapterDlTest, MultiNodeRollbackFailureSchedulesMatchingCreateGeneration)
 {
     UbseMemAdapter::Destroy();

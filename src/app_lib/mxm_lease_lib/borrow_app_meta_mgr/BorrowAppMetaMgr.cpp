@@ -22,15 +22,13 @@ uint32_t BorrowAppMetaMgr::AddMeta(const void *addr, const AppBorrowMetaDesc &de
         return MXM_ERR_PARAM_INVALID;
     }
     const auto key = PtrToSegment(addr);
-    mapLock[key].DoLock();
-    const auto find = appBorrowInfoMap[key].find(addr);
-    if (find == appBorrowInfoMap[key].end()) {
-        appBorrowInfoMap[key].emplace(addr, desc);
-    } else {
-        appBorrowInfoMap[key][addr] = desc;
-        DBG_LOGERROR("addr exist !");
+    try {
+        auto copy = desc;
+        dagger::Locker<SpinLock> guard(&mapLock[key]);
+        appBorrowInfoMap[key].insert_or_assign(addr, std::move(copy));
+    } catch (const std::bad_alloc &) {
+        return MXM_ERR_MALLOC_FAIL;
     }
-    mapLock[key].UnLock();
     return UBSM_OK;
 }
 
@@ -111,13 +109,25 @@ bool BorrowAppMetaMgr::GetMetaIsLockAddress(const void *addr)
 
 uint32_t BorrowAppMetaMgr::GetAllUsedMemoryNames(std::vector<std::string> &names)
 {
-    names.clear();
-    for (size_t index = 0; index < SEGMENT_COUNT; ++index) {
-        mapLock[index].DoLock();
-        for (const auto &[fst, snd] : appBorrowInfoMap[index]) {
-            names.push_back(snd.GetName());
+    try {
+        names.clear();
+        for (size_t index = 0; index < SEGMENT_COUNT; ++index) {
+            dagger::Locker<SpinLock> guard(&mapLock[index]);
+            for (const auto &[addr, desc] : appBorrowInfoMap[index]) {
+                if (desc.members.empty()) {
+                    names.push_back(desc.GetName());
+                    continue;
+                }
+                for (const auto &member : desc.members) {
+                    if (!member.name.empty()) {
+                        names.push_back(member.name);
+                    }
+                }
+            }
         }
-        mapLock[index].UnLock();
+    } catch (const std::bad_alloc &) {
+        names.clear();
+        return MXM_ERR_MALLOC_FAIL;
     }
     return MXM_OK;
 }
@@ -148,18 +158,18 @@ uint32_t BorrowAppMetaMgr::GetMeta(const void *addr, AppBorrowMetaDesc &desc)
         return MXM_ERR_PARAM_INVALID;
     }
     const auto key = PtrToSegment(addr);
-    mapLock[key].DoLock();
-    const auto find = appBorrowInfoMap[key].find(addr);
-    if (find == appBorrowInfoMap[key].end()) {
-        mapLock[key].UnLock();
-        DBG_LOGERROR("The addr is not exist.");
-        return MXM_ERR_LEASE_NOT_FOUND;
-    }
-    desc = find->second;
-    mapLock[key].UnLock();
-    if (desc.GetName().empty()) {
-        DBG_LOGERROR("borrow name is empty.");
-        return MXM_ERR_PARAM_INVALID;
+    try {
+        dagger::Locker<SpinLock> guard(&mapLock[key]);
+        const auto find = appBorrowInfoMap[key].find(addr);
+        if (find == appBorrowInfoMap[key].end()) {
+            return MXM_ERR_LEASE_NOT_FOUND;
+        }
+        desc = find->second;
+        if (desc.GetName().empty()) {
+            return MXM_ERR_PARAM_INVALID;
+        }
+    } catch (const std::bad_alloc &) {
+        return MXM_ERR_MALLOC_FAIL;
     }
     return UBSM_OK;
 }
@@ -171,16 +181,16 @@ uint32_t BorrowAppMetaMgr::UpdateMeta(const void *addr, AppBorrowMetaDesc &desc)
         return MXM_ERR_PARAM_INVALID;
     }
     const auto key = PtrToSegment(addr);
-    mapLock[key].DoLock();
+    dagger::Locker<SpinLock> guard(&mapLock[key]);
     auto find = appBorrowInfoMap[key].find(addr);
     if (find == appBorrowInfoMap[key].end()) {
-        mapLock[key].UnLock();
-        DBG_LOGERROR("The addr is not exist.");
         return MXM_ERR_LEASE_NOT_FOUND;
     }
-    find->second = desc;
-    mapLock[key].UnLock();
-    DBG_LOGDEBUG("Update meta of borrow memory, name=" << desc.GetName());
+    try {
+        find->second = desc;
+    } catch (const std::bad_alloc &) {
+        return MXM_ERR_MALLOC_FAIL;
+    }
     return UBSM_OK;
 }
 

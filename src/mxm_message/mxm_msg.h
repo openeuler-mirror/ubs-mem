@@ -384,6 +384,130 @@ struct AppMallocMemoryResponse : MsgBase {
     }
 };
 
+struct MultiLeaseRequest : MsgBase {
+    ubs_mem_lease_providers_t providers{};
+    uint64_t size{};
+    uint64_t flags{};
+
+    MultiLeaseRequest() : MsgBase{0, IPC_MALLOC_MEMORY_MULTI, 0} {}
+
+    int32_t Validate() const
+    {
+        const auto count = providers.provider_count;
+        if (count < 2 || count > MAX_LEASE_PROVIDER_NUM || size == 0) {
+            return common::MXM_ERR_PARAM_INVALID;
+        }
+        if ((flags & ~UBSM_FLAG_MULTINODE_CUSTOM_SIZE) != 0) {
+            return common::MXM_ERR_UBSE_NOT_SUPPORTED;
+        }
+        uint64_t remaining = size;
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto bytes = MemberSize(i);
+            const auto &loc = providers.providers[i].location;
+            if (!bytes || bytes % (4ULL << 20) || bytes > remaining || loc.slot_id == UINT32_MAX) {
+                return common::MXM_ERR_PARAM_INVALID;
+            }
+            remaining -= bytes;
+            for (uint32_t j = 0; j < i; ++j) {
+                const auto &prev = providers.providers[j].location;
+                if (loc.slot_id == prev.slot_id && loc.socket_id == prev.socket_id && loc.numa_id == prev.numa_id) {
+                    return common::MXM_ERR_PARAM_INVALID;
+                }
+            }
+        }
+        return remaining == 0 ? common::MXM_OK : common::MXM_ERR_PARAM_INVALID;
+    }
+
+    uint64_t MemberSize(uint32_t i) const
+    {
+        return flags & UBSM_FLAG_MULTINODE_CUSTOM_SIZE ? providers.providers[i].size : size / providers.provider_count;
+    }
+
+    int32_t Serialize(NetMsgPacker &packer) const override
+    {
+        if (providers.provider_count > MAX_LEASE_PROVIDER_NUM) {
+            return common::MXM_ERR_PARAM_INVALID;
+        }
+        packer.Serialize(msgVer);
+        packer.Serialize(opCode);
+        packer.Serialize(destRankId);
+        packer.Serialize(size);
+        packer.Serialize(flags);
+        packer.Serialize(providers.provider_count);
+        for (uint32_t i = 0; i < providers.provider_count; ++i) {
+            const auto &member = providers.providers[i];
+            packer.Serialize(member.location.slot_id);
+            packer.Serialize(member.location.socket_id);
+            packer.Serialize(member.location.numa_id);
+            packer.Serialize(member.location.port_id);
+            packer.Serialize(MemberSize(i));
+        }
+        return UBSM_OK;
+    }
+
+    int32_t Deserialize(NetMsgUnpacker &unpacker) override
+    {
+        unpacker.Deserialize(msgVer);
+        unpacker.Deserialize(opCode);
+        unpacker.Deserialize(destRankId);
+        unpacker.Deserialize(size);
+        unpacker.Deserialize(flags);
+        unpacker.Deserialize(providers.provider_count);
+        if (!unpacker.IsValid() || providers.provider_count > MAX_LEASE_PROVIDER_NUM) {
+            return common::MXM_ERR_PARAM_INVALID;
+        }
+        for (uint32_t i = 0; i < providers.provider_count; ++i) {
+            auto &member = providers.providers[i];
+            unpacker.Deserialize(member.location.slot_id);
+            unpacker.Deserialize(member.location.socket_id);
+            unpacker.Deserialize(member.location.numa_id);
+            unpacker.Deserialize(member.location.port_id);
+            unpacker.Deserialize(member.size);
+        }
+        return DeserializeResult(unpacker);
+    }
+};
+
+struct MultiLeaseResponse : MsgBase {
+    int32_t errCode_{UBSM_ERR_UNIMPL};
+    std::vector<AppMallocMemoryResponse> members;
+
+    MultiLeaseResponse() : MsgBase{0, MXM_MSG_BUTT, 0} {}
+
+    int32_t Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(opCode);
+        packer.Serialize(destRankId);
+        packer.Serialize(errCode_);
+        packer.Serialize(static_cast<uint32_t>(members.size()));
+        for (const auto &member : members) {
+            member.Serialize(packer);
+        }
+        return UBSM_OK;
+    }
+
+    int32_t Deserialize(NetMsgUnpacker &unpacker) override
+    {
+        uint32_t count{};
+        unpacker.Deserialize(msgVer);
+        unpacker.Deserialize(opCode);
+        unpacker.Deserialize(destRankId);
+        unpacker.Deserialize(errCode_);
+        unpacker.Deserialize(count);
+        if (!unpacker.IsValid() || count > MAX_LEASE_PROVIDER_NUM) {
+            return common::MXM_ERR_PARAM_INVALID;
+        }
+        members.resize(count);
+        for (auto &member : members) {
+            if (member.Deserialize(unpacker) != UBSM_OK || member.memIds_.size() > MAX_MEMID_NUM) {
+                return common::MXM_ERR_PARAM_INVALID;
+            }
+        }
+        return DeserializeResult(unpacker);
+    }
+};
+
 struct AppQueryClusterInfoResponse : MsgBase {
     int32_t errCode_{};
     ubsmemClusterInfo info_{};

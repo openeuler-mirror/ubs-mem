@@ -24,6 +24,11 @@
 namespace ock::mxmd {
 class AppBorrowMetaDesc {
 public:
+    struct LeasePart {
+        std::string name;
+        std::vector<mem_id> ids;
+    };
+    std::vector<LeasePart> members;
     AppBorrowMetaDesc() = default;
 
     explicit AppBorrowMetaDesc(const uint64_t fileSize, const std::string region = "default")

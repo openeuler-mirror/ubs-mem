@@ -708,6 +708,10 @@ int UbseMemAdapter::LeaseMallocWithLoc(const LeaseMallocWithLocParam &param, ock
         ubs_mem_fd_desc_t fdDesc;
         TP_TRACE_BEGIN(TP_UBSM_CREATE_FD_MEM_WITH_LOC);
         ret = MemFdCreateWithLender(param.name.c_str(), &owner, mode, &lender, 1, &fdDesc);
+        // The engine and transport report different codes for an indeterminate creation.
+        if (ret == UBS_ENGINE_ERR_TIMEOUT) {
+            ret = UBS_ERR_TIMED_OUT;
+        }
         TP_TRACE_END(TP_UBSM_CREATE_FD_MEM_WITH_LOC, ret);
         if (ret != UBS_SUCCESS && ret != UBS_ERR_TIMED_OUT) {
             DBG_LOGERROR("MemFdCreateWithLender failed, ret=" << ret);
