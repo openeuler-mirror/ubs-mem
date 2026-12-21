@@ -140,7 +140,7 @@ struct MultiNodeShmCreateParam {
     uint64_t size{};
     mode_t mode{};
     uint64_t flags{};
-    uint32_t socketId{};
+    std::vector<uint32_t> socketIds;
     std::vector<std::string> hostNames;
     std::vector<uint64_t> hostSizes;
     ubsm::AppContext appContext{};
@@ -257,11 +257,11 @@ private:
     static int GetSlotIdFromHostName(const std::string &hostName, uint32_t *slotId);
     static bool ValidateMultiNodeShmParam(const MultiNodeShmCreateParam &param);
     static bool ValidateMultiNodeShmSizes(const MultiNodeShmCreateParam &param);
-    static int GetMultiNodeShmNodeIds(const std::vector<std::string> &hostNames, std::vector<uint32_t> &nodeIds);
+    static int GetMultiNodeShmNodeIds(const MultiNodeShmCreateParam &param, std::vector<uint32_t> &nodeIds);
     static int CreateMultiNodeShmMembers(const MultiNodeShmCreateParam &param, const std::vector<uint32_t> &nodeIds);
     static std::string GenerateMultiNodeShmName(const std::string &name, uint8_t encodedNodeCount, uint8_t index);
     static int CreateMultiNodeShmOnNode(const MultiNodeShmCreateParam &param, const std::string &name, uint64_t size,
-                                        uint32_t nodeId, uint64_t &seqNo);
+                                        uint32_t nodeId, uint32_t socketId, uint64_t &seqNo);
     static void RollbackMultiNodeShm(const std::vector<std::pair<std::string, uint64_t>> &members,
                                      const ubsm::AppContext &context);
     static bool ParseMultiNodeShmName(const std::string &poolName, const std::string &childName,

@@ -36,11 +36,14 @@ TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeCreateRejectsUnspecifiedPlaneBeforeA
 {
     MOCKER_CPP(&ock::mxm::UbseMemAdapter::CreateMultiNodeShmPool, int (*)(const ock::mxm::MultiNodeShmCreateParam &))
         .expects(never());
-    MultiNodeShmCreateRequest request{"plane_pool", 8UL * 1024 * 1024, 0600, 0, UINT32_MAX, {"node1", "node2"}, {}};
+    MultiNodeShmCreateRequest request{"plane_pool",    8UL * 1024 * 1024,  0600, 0,
+                                      {0, UINT32_MAX}, {"node1", "node2"}, {}};
     CommonResponse response;
     MxmComUdsInfo info{};
     EXPECT_EQ(MxmServerMsgHandle::ShmCreateMultiNodePool(&request, &response, info), MXM_ERR_PARAM_INVALID);
     EXPECT_EQ(response.errCode_, MXM_ERR_PARAM_INVALID);
+    request.socketIds_ = {0};
+    EXPECT_EQ(MxmServerMsgHandle::ShmCreateMultiNodePool(&request, &response, info), MXM_ERR_PARAM_INVALID);
     GlobalMockObject::verify();
 }
 
@@ -1400,7 +1403,7 @@ TEST_F(ShmIpcHandlerTestSuite, MultiNodePoolCreateAndDeleteCannotInterleaveMembe
             CommonResponse response;
             if (creating) {
                 MultiNodeShmCreateRequest request{
-                    "pool_serialized", 8UL * 1024 * 1024, 0600, 0, 0, {"node1", "node2"}, {}};
+                    "pool_serialized", 8UL * 1024 * 1024, 0600, 0, {0, 1}, {"node1", "node2"}, {}};
                 return MxmServerMsgHandle::ShmCreateMultiNodePool(&request, &response, info);
             }
             MultiNodeShmDeleteRequest request{"pool_serialized"};

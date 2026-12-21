@@ -912,21 +912,22 @@ struct MultiNodeShmCreateRequest : MsgBase {
     uint64_t size_{};
     mode_t mode_{};
     uint64_t flags_{};
-    uint32_t socketId_{};
+    std::vector<uint32_t> socketIds_;
     std::vector<std::string> hostNames_;
     std::vector<uint64_t> hostSizes_;
 
     MultiNodeShmCreateRequest() : MsgBase{0, IPC_REQUEST_CREATE_MULTINODE_SHM, 0} {};
-    MultiNodeShmCreateRequest(const std::string &name, uint64_t size, mode_t mode, uint64_t flags, uint32_t socketId,
-                              const std::vector<std::string> &hostNames, const std::vector<uint64_t> &hostSizes)
+    MultiNodeShmCreateRequest(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
+                              const std::vector<uint32_t> &socketIds, const std::vector<std::string> &hostNames,
+                              const std::vector<uint64_t> &hostSizes)
         : MsgBase{0, IPC_REQUEST_CREATE_MULTINODE_SHM, 0},
           name_(name),
           size_(size),
           mode_(mode),
           flags_(flags),
-          socketId_(socketId),
+          socketIds_(socketIds),
           hostNames_(hostNames),
-          hostSizes_(hostSizes) {};
+          hostSizes_(hostSizes){};
 
     int32_t Serialize(NetMsgPacker &packer) const override
     {
@@ -937,7 +938,7 @@ struct MultiNodeShmCreateRequest : MsgBase {
         packer.Serialize(size_);
         packer.Serialize(mode_);
         packer.Serialize(flags_);
-        packer.Serialize(socketId_);
+        packer.Serialize(socketIds_);
         packer.Serialize(hostNames_);
         packer.Serialize(hostSizes_);
         return UBSM_OK;
@@ -952,7 +953,7 @@ struct MultiNodeShmCreateRequest : MsgBase {
         unpacker.Deserialize(size_);
         unpacker.Deserialize(mode_);
         unpacker.Deserialize(flags_);
-        unpacker.Deserialize(socketId_);
+        unpacker.Deserialize(socketIds_);
         unpacker.Deserialize(hostNames_);
         unpacker.Deserialize(hostSizes_);
         return DeserializeResult(unpacker);

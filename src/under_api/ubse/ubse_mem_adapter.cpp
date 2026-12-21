@@ -13,7 +13,7 @@
 #include <dlfcn.h>
 #include <algorithm>
 #include <memory>
-#include <unordered_set>
+#include <set>
 #include "ubs_mem_def.h"
 #include "log.h"
 #include "numa_cpu_utils.h"
@@ -1366,9 +1366,9 @@ int UbseMemAdapter::ShmCreate(const CreateShmParam &param)
 
 bool UbseMemAdapter::ValidateMultiNodeShmParam(const MultiNodeShmCreateParam &param)
 {
-    if (param.socketId == UINT32_MAX) {
-        DBG_LOGERROR("Multi-node shared memory requires an explicit socket plane, name=" << param.name << ", socketId="
-                                                                                         << param.socketId);
+    if (param.socketIds.size() != param.hostNames.size() ||
+        std::find(param.socketIds.begin(), param.socketIds.end(), UINT32_MAX) != param.socketIds.end()) {
+        DBG_LOGERROR("Invalid socket list for multi-node pool, name=" << param.name);
         return false;
     }
     if ((param.flags & UBSM_FLAG_WITH_LOCK) != 0) {
@@ -1377,10 +1377,10 @@ bool UbseMemAdapter::ValidateMultiNodeShmParam(const MultiNodeShmCreateParam &pa
         return false;
     }
     const auto nodeCount = param.hostNames.size();
-    if (nodeCount < MIN_MULTINODE_MEMBER_COUNT || nodeCount > MAX_MULTINODE_HOST_NUM) {
+    if (nodeCount < MIN_MULTINODE_MEMBER_COUNT || nodeCount > MAX_MULTINODE_PROVIDER_NUM) {
         DBG_LOGERROR("Invalid multi-node host count, name=" << param.name << ", hostCount=" << nodeCount
                                                             << ", min=" << MIN_MULTINODE_MEMBER_COUNT
-                                                            << ", max=" << MAX_MULTINODE_HOST_NUM);
+                                                            << ", max=" << MAX_MULTINODE_PROVIDER_NUM);
         return false;
     }
     if (param.name.empty()) {
@@ -1453,7 +1453,7 @@ bool UbseMemAdapter::ValidateMultiNodeShmSizes(const MultiNodeShmCreateParam &pa
     return true;
 }
 
-int UbseMemAdapter::GetMultiNodeShmNodeIds(const std::vector<std::string> &hostNames, std::vector<uint32_t> &nodeIds)
+int UbseMemAdapter::GetMultiNodeShmNodeIds(const MultiNodeShmCreateParam &param, std::vector<uint32_t> &nodeIds)
 {
     ubs_topo_node_t *nodeList = nullptr;
     uint32_t nodeCount{};
@@ -1474,15 +1474,16 @@ int UbseMemAdapter::GetMultiNodeShmNodeIds(const std::vector<std::string> &hostN
         }
         hostToNode.emplace(std::string(node.host_name, length), node.slot_id);
     }
-    std::unordered_set<uint32_t> selectedNodes;
-    nodeIds.reserve(hostNames.size());
-    for (const auto &hostName : hostNames) {
+    std::set<std::pair<uint32_t, uint32_t>> selectedLocations;
+    nodeIds.reserve(param.hostNames.size());
+    for (size_t i = 0; i < param.hostNames.size(); ++i) {
+        const auto &hostName = param.hostNames[i];
         const auto node = hostToNode.find(hostName);
         if (node == hostToNode.end()) {
             DBG_LOGERROR("Multi-node provider hostname was not found, hostName=" << hostName);
             return MXM_ERR_SHM_NOT_FOUND;
         }
-        if (!selectedNodes.emplace(node->second).second) {
+        if (!selectedLocations.emplace(node->second, param.socketIds[i]).second) {
             DBG_LOGERROR("Duplicate multi-node provider, index=" << nodeIds.size() << ", hostName=" << hostName
                                                                  << ", nodeId=" << node->second);
             return MXM_ERR_PARAM_INVALID;
@@ -1523,7 +1524,7 @@ void UbseMemAdapter::RollbackMultiNodeShm(const std::vector<std::pair<std::strin
 }
 
 int UbseMemAdapter::CreateMultiNodeShmOnNode(const MultiNodeShmCreateParam &param, const std::string &name,
-                                             uint64_t size, uint32_t nodeId, uint64_t &seqNo)
+                                             uint64_t size, uint32_t nodeId, uint32_t socketId, uint64_t &seqNo)
 {
     ubse_user_info_t ubsUserInfo{};
     const auto memberFlag = name == param.name ? UBSM_INNER_FLAG_MULTINODE_BASE : UBSM_INNER_FLAG_MULTINODE_CHILD;
@@ -1544,7 +1545,7 @@ int UbseMemAdapter::CreateMultiNodeShmOnNode(const MultiNodeShmCreateParam &para
 
     ubs_mem_lender_t lender{};
     lender.slot_id = nodeId;
-    lender.socket_id = param.socketId;
+    lender.socket_id = socketId;
     lender.numa_id = UINT32_MAX;
     lender.port_id = UINT32_MAX;
     lender.lender_size = size;
@@ -1553,9 +1554,9 @@ int UbseMemAdapter::CreateMultiNodeShmOnNode(const MultiNodeShmCreateParam &para
         return MXM_OK;
     }
     DBG_LOGERROR("Create multi-node shared memory failed, name="
-                 << name << ", nodeId=" << nodeId << ", socketId=" << param.socketId << ", numaId=" << UINT32_MAX
+                 << name << ", nodeId=" << nodeId << ", socketId=" << socketId << ", numaId=" << UINT32_MAX
                  << ", portId=" << UINT32_MAX << ", size=" << size << ", ret=" << ret);
-    if (ret == UBS_ERR_TIMED_OUT) {
+    if (ret == UBS_ERR_TIMED_OUT || ret == UBS_ENGINE_ERR_TIMEOUT) {
         DelayRemovedKey removedKey{
             name,  ONE_MINUTE_MS, false, {param.appContext.pid, param.appContext.uid, param.appContext.gid},
             false, false,         true};
@@ -1597,7 +1598,7 @@ int UbseMemAdapter::CreateMultiNodeShmPool(const MultiNodeShmCreateParam &param)
         return ret;
     }
     std::vector<uint32_t> nodeIds;
-    ret = GetMultiNodeShmNodeIds(param.hostNames, nodeIds);
+    ret = GetMultiNodeShmNodeIds(param, nodeIds);
     if (ret != MXM_OK) {
         DBG_LOGERROR("Resolving multi-node shared memory provider IDs failed, name="
                      << param.name << ", hostCount=" << param.hostNames.size() << ", ret=" << ret);
@@ -1627,7 +1628,7 @@ int UbseMemAdapter::CreateMultiNodeShmMembers(const MultiNodeShmCreateParam &par
                         << param.name << ", name=" << name << ", index=" << index << ", hostName="
                         << param.hostNames[index] << ", nodeId=" << nodeIds[index] << ", size=" << size);
             uint64_t seqNo{};
-            const auto ret = CreateMultiNodeShmOnNode(param, name, size, nodeIds[index], seqNo);
+            const auto ret = CreateMultiNodeShmOnNode(param, name, size, nodeIds[index], param.socketIds[index], seqNo);
             if (ret != MXM_OK) {
                 DBG_LOGERROR("Creating multi-node pool member failed, poolName="
                              << param.name << ", name=" << name << ", index=" << index

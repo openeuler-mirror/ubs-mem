@@ -147,25 +147,25 @@ SHMEM_API int ubsmem_shmem_allocate_with_provider(const ubs_mem_provider_t *src_
                                                   mode_t mode, uint64_t flags);
 
 /**
- * @brief Create a shared-memory pool backed by multiple provider nodes.
+ * @brief Create a shared-memory pool backed by multiple host/socket pairs.
  *
  * By default, size is divided equally among all providers. When UBSM_FLAG_MULTINODE_CUSTOM_SIZE is set, each
- * provider uses the corresponding host_sizes entry instead. In that mode, every active host_sizes entry must be
+ * member uses its own size instead. In that mode, all member sizes must be
  * positive and 4 MiB aligned, and their sum must equal size.
  *
  * The pool members are named by appending four hexadecimal digits to name. The first two digits encode
- * host_count - 1 and the last two encode the zero-based provider index. For example, a 16-provider pool named
+ * provider_count - 1 and the last two encode the zero-based provider index. For example, a 16-provider pool named
  * "name" contains member "name" at index 0 and members "name0f01" through "name0f0f" at indices 1 through 15.
  *
  * @param name [in] Globally unique, non-empty pool name. It must leave room for the four-character member suffix.
- * @param size [in] Total pool size in bytes. Without custom sizes, it must be evenly divisible by host_count and
+ * @param size [in] Total pool size in bytes. Without custom sizes, it must be evenly divisible by provider_count and
  * each provider's share must be 4 MiB aligned.
  * @param mode [in] Unix read/write permission bits used to control access to every pool member.
  * @param flags [in] A valid combination of UBSM_FLAG_* shared-memory creation flags, excluding UBSM_FLAG_WITH_LOCK. Set
- * UBSM_FLAG_MULTINODE_CUSTOM_SIZE to use providers->host_sizes.
- * @param providers [in] Provider list. host_count must be in [2, MAX_MULTINODE_HOST_NUM], and every active
- * host_names entry must be a non-empty, null-terminated host name.
- * providers->socket_id must explicitly select a socket plane on every provider; UINT32_MAX is not allowed.
+ * UBSM_FLAG_MULTINODE_CUSTOM_SIZE to use providers->providers[i].size.
+ * @param providers [in] Ordered list of 2 to MAX_MULTINODE_PROVIDER_NUM distinct host/socket pairs.
+ * Each host name must be non-empty and null-terminated. Each socket_id must be explicit (not UINT32_MAX).
+ * A single host may supply multiple members on different sockets.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
 SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
@@ -185,8 +185,8 @@ SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name);
 /**
  * @brief Map a multi-node shared-memory pool into the current process without interleaving its members.
  *
- * Only whole-pool mappings are supported. Members are placed consecutively in the host_names order used at creation,
- * using each host's actual allocation size. Release the mapping with ubsmem_shmem_unmap().
+ * Only whole-pool mappings are supported. Members are placed consecutively in the member order used at creation,
+ * using each member's actual allocation size. Release the mapping with ubsmem_shmem_unmap().
  *
  * @note flags accepts mmap-style MAP_* flags, not UBSM_FLAG_* creation flags.
  *
@@ -206,8 +206,8 @@ SHMEM_API int ubsmem_shmem_map_with_multi_provider(void *addr, size_t length, in
  * @brief Map a multi-node shared-memory pool with provider memory interleaved in fixed-size chunks.
  *
  * Only whole-pool mappings are supported. interleave_size must evenly divide each provider's backing size. For an
- * evenly divided pool, this is equivalent to (length / host_count) % interleave_size == 0.
- * Chunks are placed in creation-time host_names order; exhausted providers are skipped when sizes differ.
+ * evenly divided pool, this is equivalent to (length / provider_count) % interleave_size == 0.
+ * Chunks are placed in creation-time member order; exhausted providers are skipped when sizes differ.
  * Chunks may span multiple backing memory IDs. interleave_size must be page aligned (huge-page aligned when enabled).
  * Release the mapping with ubsmem_shmem_unmap().
  *

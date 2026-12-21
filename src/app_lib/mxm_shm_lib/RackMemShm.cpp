@@ -34,7 +34,7 @@ static std::mutex multiNodeMapTransactionMutex;
 
 static uint32_t RegisterMappingNames(const std::string &name, size_t memberCount, std::vector<std::string> &names)
 {
-    if (memberCount == 0 || memberCount > MAX_MULTINODE_HOST_NUM) {
+    if (memberCount == 0 || memberCount > MAX_MULTINODE_PROVIDER_NUM) {
         DBG_LOGERROR("Invalid shared memory member count for mapping in progress, name=" << name
                                                                                          << ", count=" << memberCount);
         return MXM_ERR_SHM_POOL_LAYOUT_CONFLICT;
@@ -88,14 +88,15 @@ uint32_t RackMemShm::UbsMemShmCreateWithProvider(const ubs_mem_provider_t *srcLo
 }
 
 uint32_t RackMemShm::UbsMemShmCreateMultiNodePool(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
-                                                  uint32_t socketId, const std::vector<std::string> &hostNames,
+                                                  const std::vector<uint32_t> &socketIds,
+                                                  const std::vector<std::string> &hostNames,
                                                   const std::vector<uint64_t> &hostSizes)
 {
     DBG_LOGDEBUG("Start to create multi-node shared memory, name=" << name << ", size=" << size << ", flags=" << flags
-                                                                   << ", mode=" << mode << ", socketId=" << socketId
+                                                                   << ", mode=" << mode
                                                                    << ", hostCount=" << hostNames.size());
     const auto ret =
-        ShmIpcCommand::IpcCallShmCreateMultiNodePool(name, size, mode, flags, socketId, hostNames, hostSizes);
+        ShmIpcCommand::IpcCallShmCreateMultiNodePool(name, size, mode, flags, socketIds, hostNames, hostSizes);
     if (ret != UBSM_OK) {
         DBG_LOGERROR("IPC call to create multi-node shared memory failed, name=" << name << ", ret=" << ret);
         return ret;
@@ -478,7 +479,7 @@ int RackMemShm::UbsMemShmMmap(void *start, size_t mapSize, int prot, int flags, 
 
 static uint32_t ValidateMultiNodeMapResponse(const MultiNodeShmMapResponse &response, size_t mapSize)
 {
-    if (response.memIds_.size() < 2 || response.memIds_.size() > MAX_MULTINODE_HOST_NUM ||
+    if (response.memIds_.size() < 2 || response.memIds_.size() > MAX_MULTINODE_PROVIDER_NUM ||
         response.memIds_.size() != response.groupSizes_.size() ||
         response.memIds_.size() != response.groupFlags_.size() || response.unitSize_ == 0 ||
         response.unitSize_ > std::numeric_limits<size_t>::max() || response.createdSize_ != mapSize ||
@@ -948,7 +949,7 @@ uint32_t RackMemShm::CheckRegionPar(const std::string &baseNid, const SHMRegionD
 static int ValidateInterleavedOwnershipLayout(const ShmAppMetaData &meta)
 {
     if (meta.unitSize == 0 || meta.unitSize % FOUR_KB != 0 || meta.interleaveSize % FOUR_KB != 0 ||
-        meta.groupSizes.size() < 2 || meta.groupSizes.size() > MAX_MULTINODE_HOST_NUM ||
+        meta.groupSizes.size() < 2 || meta.groupSizes.size() > MAX_MULTINODE_PROVIDER_NUM ||
         meta.groupSizes.size() != meta.groupMemIds.size() || meta.groupSizes.size() != meta.groupFlags.size() ||
         !meta.addrs.empty()) {
         DBG_LOGERROR("Invalid interleaved ownership layout, name=" << meta.name);

@@ -324,7 +324,7 @@ TEST_F(MxmMessageTest, TestSerializeMultiNodeShmRequestSuccess)
 
 TEST_F(MxmMessageTest, TestMultiNodeMessagesRejectTruncatedPayloads)
 {
-    MultiNodeShmCreateRequest create{"pool", 8UL * 1024 * 1024, 0600, 0, 0, {"node1", "node2"}, {}};
+    MultiNodeShmCreateRequest create{"pool", 8UL * 1024 * 1024, 0600, 0, {0, 1}, {"node1", "node2"}, {}};
     MultiNodeShmDeleteRequest remove{"pool"};
     MultiNodeShmMapRequest map{"pool", 8UL * 1024 * 1024, 1};
     MultiNodeShmUnmapRequest unmap{"pool"};
@@ -344,7 +344,7 @@ TEST_F(MxmMessageTest, TestMultiNodeMessagesRejectTruncatedPayloads)
 
 TEST_F(MxmMessageTest, TestSerializeMultiNodeShmRequestWithValuesSuccess)
 {
-    MultiNodeShmCreateRequest createRequest("pool", 12UL * 1024 * 1024, 0600, UBSM_FLAG_MULTINODE_CUSTOM_SIZE, 2,
+    MultiNodeShmCreateRequest createRequest("pool", 12UL * 1024 * 1024, 0600, UBSM_FLAG_MULTINODE_CUSTOM_SIZE, {0, 1},
                                             {"host1", "host2"}, {4UL * 1024 * 1024, 8UL * 1024 * 1024});
     NetMsgPacker createPacker;
     EXPECT_EQ(createRequest.Serialize(createPacker), UBSM_OK);
@@ -355,7 +355,7 @@ TEST_F(MxmMessageTest, TestSerializeMultiNodeShmRequestWithValuesSuccess)
     EXPECT_EQ(unpackedCreateRequest.size_, 12UL * 1024 * 1024);
     EXPECT_EQ(unpackedCreateRequest.mode_, 0600);
     EXPECT_EQ(unpackedCreateRequest.flags_, UBSM_FLAG_MULTINODE_CUSTOM_SIZE);
-    EXPECT_EQ(unpackedCreateRequest.socketId_, 2);
+    EXPECT_EQ(unpackedCreateRequest.socketIds_, (std::vector<uint32_t>{0, 1}));
     EXPECT_EQ(unpackedCreateRequest.hostNames_, (std::vector<std::string>{"host1", "host2"}));
     EXPECT_EQ(unpackedCreateRequest.hostSizes_, (std::vector<uint64_t>{4UL * 1024 * 1024, 8UL * 1024 * 1024}));
 

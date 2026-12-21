@@ -41,9 +41,9 @@ struct ExampleConfig {
 void PrintUsage(const char *program)
 {
     std::fprintf(stderr,
-                 "Usage: %s [--log-level 0..4] [--flags <decimal|0xHEX>] <host_num> <host_0> <size_0_MiB> ...\n"
-                 "       %s [--log-level 0..4] [--flags <decimal|0xHEX>] <host_num> <host_0> ... <host_n>\n"
-                 "Sizes must be positive multiples of 4 MiB. Host-only mode defaults to 128 MiB per host.\n"
+                 "Usage: %s [--log-level 0..4] [--flags <decimal|0xHEX>] <count> <host[:socket]> <MiB> ...\n"
+                 "       %s [--log-level 0..4] [--flags <decimal|0xHEX>] <count> <host[:socket]> ...\n"
+                 "Default socket is 0. Sizes must be positive multiples of 4 MiB (default 128 MiB per member).\n"
                  "Log levels: 0=debug, 1=info, 2=warning, 3=error, 4=critical; default=1.\n"
                  "Default flags=0x2 (NONCACHE). Explicit sizes automatically enable CUSTOM_SIZE (0x80).\n",
                  program, program);
@@ -94,19 +94,25 @@ bool ParseOptions(int argc, char *argv[], ExampleConfig &config, int &position)
 
 bool SetProvider(const char *name, const char *sizeText, size_t index, ExampleConfig &config)
 {
-    auto &providers = config.providers;
-    const auto length = std::strlen(name);
+    auto &member = config.providers.providers[index];
+    const auto length = std::strcspn(name, ":");
+    uint64_t socketId{};
     uint64_t sizeMiB = PROVIDER_SIZE / MIB;
-    if (length == 0 || length >= sizeof(providers.host_names[index]) ||
+    if (length == 0 || length >= sizeof(member.host_name) ||
+        (name[length] == ':' && !ParseUnsigned(name + length + 1, 10, socketId)) || socketId >= UINT32_MAX ||
         (sizeText != nullptr && !ParseUnsigned(sizeText, 10, sizeMiB)) || sizeMiB == 0 || sizeMiB % 4 != 0 ||
         sizeMiB > std::numeric_limits<size_t>::max() / MIB) {
         std::fprintf(stderr, "Invalid provider: index=%zu, host=%s, sizeMiB=%s.\n", index, name,
                      sizeText == nullptr ? "128" : sizeText);
         return false;
     }
+    std::memcpy(member.host_name, name, length);
+    member.host_name[length] = '\0';
+    member.socket_id = static_cast<uint32_t>(socketId);
     for (size_t previous = 0; previous < index; ++previous) {
-        if (std::strcmp(providers.host_names[previous], name) == 0) {
-            std::fprintf(stderr, "Duplicate provider hostname: %s\n", name);
+        const auto &other = config.providers.providers[previous];
+        if (other.socket_id == member.socket_id && std::strcmp(other.host_name, member.host_name) == 0) {
+            std::fprintf(stderr, "Duplicate host/socket pair: %s\n", name);
             return false;
         }
     }
@@ -115,10 +121,10 @@ bool SetProvider(const char *name, const char *sizeText, size_t index, ExampleCo
         std::fprintf(stderr, "Total pool size overflow: index=%zu, host=%s, size=%zu.\n", index, name, size);
         return false;
     }
-    std::memcpy(providers.host_names[index], name, length + 1);
-    providers.host_sizes[index] = size;
+    member.size = size;
     config.totalSize += size;
-    std::printf("provider[%zu]=%s, size=%zu MiB (%zu bytes)\n", index, name, static_cast<size_t>(sizeMiB), size);
+    std::printf("provider[%zu]=%s:%u, size=%zu MiB (%zu bytes)\n", index, member.host_name, member.socket_id,
+                static_cast<size_t>(sizeMiB), size);
     return true;
 }
 
@@ -127,19 +133,18 @@ bool ParseProviders(int argc, char *argv[], ExampleConfig &config)
     int position = 1;
     uint64_t count{};
     if (!ParseOptions(argc, argv, config, position) || position >= argc || !ParseUnsigned(argv[position], 10, count) ||
-        count < MIN_PROVIDER_COUNT || count > MAX_MULTINODE_HOST_NUM) {
+        count < MIN_PROVIDER_COUNT || count > MAX_MULTINODE_PROVIDER_NUM) {
         return false;
     }
     ++position;
     const bool customSizes = argc - position == static_cast<int>(count * 2);
     if (!customSizes && argc - position != static_cast<int>(count)) {
-        std::fprintf(stderr, "Expected %llu hostnames or %llu host/size pairs.\n",
+        std::fprintf(stderr, "Expected %llu members or %llu member/size pairs.\n",
                      static_cast<unsigned long long>(count), static_cast<unsigned long long>(count));
         return false;
     }
     auto &providers = config.providers;
-    providers.host_count = static_cast<uint32_t>(count);
-    providers.socket_id = 0;
+    providers.provider_count = static_cast<uint32_t>(count);
     if (customSizes) {
         config.flags |= UBSM_FLAG_MULTINODE_CUSTOM_SIZE;
     }
@@ -178,15 +183,15 @@ bool CheckChunk(unsigned char *bytes, size_t offset, size_t size, size_t provide
 bool CheckLayout(void *address, const ExampleConfig &config, bool interleaved)
 {
     const auto &providers = config.providers;
-    size_t consumed[MAX_MULTINODE_HOST_NUM] = {};
+    size_t consumed[MAX_MULTINODE_PROVIDER_NUM] = {};
     auto *bytes = static_cast<unsigned char *>(address);
     size_t offset{};
     while (offset < config.totalSize) {
-        for (size_t provider = 0; provider < providers.host_count; ++provider) {
-            if (consumed[provider] == providers.host_sizes[provider]) {
+        for (size_t provider = 0; provider < providers.provider_count; ++provider) {
+            if (consumed[provider] == providers.providers[provider].size) {
                 continue;
             }
-            const auto size = interleaved ? INTERLEAVE_SIZE : providers.host_sizes[provider];
+            const auto size = interleaved ? INTERLEAVE_SIZE : providers.providers[provider].size;
             if (!CheckChunk(bytes, offset, size, provider, !interleaved)) {
                 return false;
             }

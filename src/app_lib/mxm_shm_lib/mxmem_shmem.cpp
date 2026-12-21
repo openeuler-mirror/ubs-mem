@@ -13,7 +13,7 @@
 #include <sys/mman.h>
 #include <limits>
 #include <new>
-#include <unordered_set>
+#include <set>
 #include "ubs_mem.h"
 #include "RackMemShm.h"
 #include "UbseMemExecutor.h"
@@ -28,7 +28,7 @@
 using namespace ock::mxmd;
 using namespace ock::common;
 static const auto PAGE_SIZE = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-constexpr uint32_t MIN_MULTINODE_SHM_HOST_COUNT = 2;
+constexpr uint32_t MIN_MULTINODE_SHM_PROVIDER_COUNT = 2;
 constexpr size_t MULTINODE_SHM_NAME_SUFFIX_LENGTH = 4;
 
 static bool UseCustomMultiNodeShmSizes(uint64_t flags)
@@ -1096,14 +1096,14 @@ SHMEM_API int ubsmem_shmem_ipc_resume(void)
 static int ValidateMultiNodeShmSizes(size_t size, uint64_t flags, const ubs_mem_providers_t &providers)
 {
     if (!UseCustomMultiNodeShmSizes(flags)) {
-        if (size == 0 || size % providers.host_count != 0) {
+        if (size == 0 || size % providers.provider_count != 0) {
             DBG_LOGERROR("Shared memory size cannot be evenly distributed, size=" << size << ", hostCount="
-                                                                                  << providers.host_count);
+                                                                                  << providers.provider_count);
             return MXM_ERR_PARAM_INVALID;
         }
-        const auto hostSize = size / providers.host_count;
+        const auto hostSize = size / providers.provider_count;
         DBG_LOGINFO("Validating evenly distributed host sizes, totalSize="
-                    << size << ", hostCount=" << providers.host_count << ", hostSize=" << hostSize);
+                    << size << ", hostCount=" << providers.provider_count << ", hostSize=" << hostSize);
         if (hostSize % RACK_MEM_PAGE_SIZE != 0) {
             DBG_LOGERROR("Evenly distributed host size is not aligned, hostSize=" << hostSize << ", alignment="
                                                                                   << RACK_MEM_PAGE_SIZE);
@@ -1112,23 +1112,23 @@ static int ValidateMultiNodeShmSizes(size_t size, uint64_t flags, const ubs_mem_
         return MXM_OK;
     }
     size_t totalSize = 0;
-    for (uint32_t i = 0; i < providers.host_count; ++i) {
-        const auto hostSize = providers.host_sizes[i];
-        DBG_LOGINFO("Validating custom host size, index=" << i << ", hostName=" << providers.host_names[i]
+    for (uint32_t i = 0; i < providers.provider_count; ++i) {
+        const auto hostSize = providers.providers[i].size;
+        DBG_LOGINFO("Validating custom host size, index=" << i << ", hostName=" << providers.providers[i].host_name
                                                           << ", hostSize=" << hostSize);
         if (hostSize == 0) {
-            DBG_LOGERROR("Custom host size is zero, index=" << i << ", hostName=" << providers.host_names[i]);
+            DBG_LOGERROR("Custom host size is zero, index=" << i << ", hostName=" << providers.providers[i].host_name);
             return MXM_ERR_PARAM_INVALID;
         }
         if (hostSize % RACK_MEM_PAGE_SIZE != 0) {
-            DBG_LOGERROR("Custom host size is not aligned, index=" << i << ", hostName=" << providers.host_names[i]
-                                                                   << ", hostSize=" << hostSize
-                                                                   << ", alignment=" << RACK_MEM_PAGE_SIZE);
+            DBG_LOGERROR("Custom host size is not aligned, index="
+                         << i << ", hostName=" << providers.providers[i].host_name << ", hostSize=" << hostSize
+                         << ", alignment=" << RACK_MEM_PAGE_SIZE);
             return MXM_ERR_PARAM_INVALID;
         }
         if (hostSize > size - totalSize) {
             DBG_LOGERROR("Custom host sizes exceed total size, index="
-                         << i << ", hostName=" << providers.host_names[i] << ", hostSize=" << hostSize
+                         << i << ", hostName=" << providers.providers[i].host_name << ", hostSize=" << hostSize
                          << ", accumulatedSize=" << totalSize << ", totalSize=" << size);
             return MXM_ERR_PARAM_INVALID;
         }
@@ -1148,10 +1148,6 @@ static int ValidateParameters(const char *name, size_t size, mode_t, uint64_t fl
         DBG_LOGERROR("providers is nullptr.");
         return MXM_ERR_PARAM_INVALID;
     }
-    if (providers->socket_id == UINT32_MAX) {
-        DBG_LOGERROR("Multi-node shared memory requires an explicit socket plane, socketId=" << providers->socket_id);
-        return MXM_ERR_PARAM_INVALID;
-    }
     if (name == nullptr) {
         DBG_LOGERROR("name is nullptr.");
         return MXM_ERR_PARAM_INVALID;
@@ -1162,14 +1158,15 @@ static int ValidateParameters(const char *name, size_t size, mode_t, uint64_t fl
                                                       << MAX_SHM_NAME_BYTES - MULTINODE_SHM_NAME_SUFFIX_LENGTH);
         return MXM_ERR_PARAM_INVALID;
     }
-    if (providers->host_count < MIN_MULTINODE_SHM_HOST_COUNT || providers->host_count > MAX_MULTINODE_HOST_NUM) {
-        DBG_LOGERROR("Invalid host count: host_count=" << providers->host_count << ", expected range=[2, "
-                                                       << MAX_MULTINODE_HOST_NUM << "].");
+    if (providers->provider_count < MIN_MULTINODE_SHM_PROVIDER_COUNT ||
+        providers->provider_count > MAX_MULTINODE_PROVIDER_NUM) {
+        DBG_LOGERROR("Invalid provider count: provider_count=" << providers->provider_count << ", expected range=[2, "
+                                                               << MAX_MULTINODE_PROVIDER_NUM << "].");
         return MXM_ERR_PARAM_INVALID;
     }
-    std::unordered_set<std::string> hostNames;
-    for (uint32_t i = 0; i < providers->host_count; ++i) {
-        const char *host = providers->host_names[i];
+    std::set<std::pair<std::string, uint32_t>> locations;
+    for (uint32_t i = 0; i < providers->provider_count; ++i) {
+        const char *host = providers->providers[i].host_name;
 
         if (host[0] == '\0') {
             DBG_LOGERROR("Invalid host name: index=" << i << ", reason=empty host name.");
@@ -1180,9 +1177,9 @@ static int ValidateParameters(const char *name, size_t size, mode_t, uint64_t fl
             DBG_LOGERROR("Invalid host name: index=" << i << ", reason=not null-terminated.");
             return MXM_ERR_PARAM_INVALID;
         }
-        if (!hostNames.emplace(host).second) {
-            DBG_LOGERROR("Duplicate multi-node provider hostname, name=" << name << ", index=" << i
-                                                                         << ", hostName=" << host);
+        const auto socketId = providers->providers[i].socket_id;
+        if (socketId == UINT32_MAX || !locations.emplace(host, socketId).second) {
+            DBG_LOGERROR("Invalid or duplicate provider, hostName=" << host << ", socketId=" << socketId);
             return MXM_ERR_PARAM_INVALID;
         }
     }
@@ -1205,20 +1202,23 @@ SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t
         DBG_LOGERROR("Invalid parameters, name= " << name << " ret=" << ret);
         return GetErrCode(ret);
     }
+    std::vector<uint32_t> socketIds;
+    socketIds.reserve(providers->provider_count);
     std::vector<std::string> hostNames;
     std::vector<uint64_t> hostSizes;
-    hostNames.reserve(providers->host_count);
+    hostNames.reserve(providers->provider_count);
     if (UseCustomMultiNodeShmSizes(flags)) {
-        hostSizes.reserve(providers->host_count);
+        hostSizes.reserve(providers->provider_count);
     }
-    for (uint32_t index = 0; index < providers->host_count; ++index) {
-        hostNames.emplace_back(providers->host_names[index]);
+    for (uint32_t index = 0; index < providers->provider_count; ++index) {
+        socketIds.emplace_back(providers->providers[index].socket_id);
+        hostNames.emplace_back(providers->providers[index].host_name);
         if (UseCustomMultiNodeShmSizes(flags)) {
-            hostSizes.emplace_back(providers->host_sizes[index]);
+            hostSizes.emplace_back(providers->providers[index].size);
         }
     }
     const auto createRet = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(
-        name, static_cast<uint64_t>(size), mode, flags, providers->socket_id, hostNames, hostSizes);
+        name, static_cast<uint64_t>(size), mode, flags, socketIds, hostNames, hostSizes);
     if (createRet != UBSM_OK) {
         DBG_LOGERROR("Multi-node shared memory pool allocation failed, name=" << name << ", ret=" << createRet);
         return GetErrCode(createRet);

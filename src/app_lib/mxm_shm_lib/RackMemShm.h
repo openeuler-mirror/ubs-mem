@@ -32,7 +32,8 @@ public:
     uint32_t UbsMemShmCreateWithProvider(const ubs_mem_provider_t *srcLoc, const std::string &name, uint64_t size,
                                          uint64_t flags, mode_t mode);
     uint32_t UbsMemShmCreateMultiNodePool(const std::string &name, uint64_t size, mode_t mode, uint64_t flags,
-                                          uint32_t socketId, const std::vector<std::string> &hostNames,
+                                          const std::vector<uint32_t> &socketIds,
+                                          const std::vector<std::string> &hostNames,
                                           const std::vector<uint64_t> &hostSizes);
     uint32_t UbsMemShmDeleteMultiNodePool(const std::string &name);
 

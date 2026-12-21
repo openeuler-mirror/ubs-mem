@@ -1436,7 +1436,7 @@ TEST_F(RackMemShmTest, TestUbsMemShmCreateMultiNodePoolSuccess)
 
     const std::vector<std::string> hostNames{"host1", "host2"};
     const auto result = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(validName, 8UL * 1024 * 1024, 0644,
-                                                                               UBSM_FLAG_CACHE, 0, hostNames, {});
+                                                                               UBSM_FLAG_CACHE, {0, 1}, hostNames, {});
     EXPECT_EQ(result, UBSM_OK);
 }
 
@@ -1449,7 +1449,7 @@ TEST_F(RackMemShmTest, TestUbsMemShmCreateMultiNodePoolFailure)
 
     const std::vector<std::string> hostNames{"host1", "host2"};
     const auto result = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(validName, 8UL * 1024 * 1024, 0644,
-                                                                               UBSM_FLAG_CACHE, 0, hostNames, {});
+                                                                               UBSM_FLAG_CACHE, {0, 1}, hostNames, {});
     EXPECT_EQ(result, MXM_ERR_UBSE_INNER);
 }
 
