@@ -1,0 +1,22 @@
+--- a/include/mockcpp/ApiHookFunctor.h
++++ b/include/mockcpp/ApiHookFunctor.h
+@@ -41,8 +41,7 @@
+    static R CallingConvention hook(DECL_PARAMS_LIST(n)) \
+    { \
+-      mtx.lock(); \
++      std::lock_guard<std::mutex> guard(mtx); \
+       R ret = GlobalMockObject::instance.invoke<R>(apiAddress) \
+                                 (empty_caller DECL_REST_PARAMS(n)); \
+-      mtx.unlock(); \
+       return ret; \
+    } \
+@@ -98,8 +97,7 @@
+    static void CallingConvention hook(DECL_PARAMS_LIST(n)) \
+    { \
+-      mtx.lock(); \
++      std::lock_guard<std::mutex> guard(mtx); \
+       GlobalMockObject::instance.invoke<void>(apiAddress) \
+                                 (empty_caller DECL_REST_PARAMS(n)); \
+-      mtx.unlock(); \
+    } \
+  \

@@ -53,6 +53,8 @@ apply_mockcpp_patch() {
 update_3rdparty() {
     git -C "$SRC_PATH" submodule update --init --recursive --depth 1
     apply_mockcpp_patch "$CURRENT_PATH/3rdparty/mockcpp" "$CURRENT_PATH/3rdparty/mockcpp_support_arm64.patch"
+    apply_mockcpp_patch "$CURRENT_PATH/3rdparty/mockcpp" "$CURRENT_PATH/3rdparty/mockcpp_exception_safe.patch"
+    apply_mockcpp_patch "$CURRENT_PATH/3rdparty/mockcpp" "$CURRENT_PATH/3rdparty/mockcpp_bad_alloc.patch"
 }
 
 run_encrypt_tool() {
