@@ -14,6 +14,7 @@
 #define MXM_MSG_H
 
 #include "ubs_mem_def.h"
+#include "log.h"
 #include "message_op.h"
 #include "mx_shm.h"
 #include "mxm_msg_base.h"
@@ -391,13 +392,33 @@ struct MultiLeaseRequest : MsgBase {
 
     MultiLeaseRequest() : MsgBase{0, IPC_MALLOC_MEMORY_MULTI, 0} {}
 
+    MultiLeaseRequest(const ubs_mem_lease_providers_t &input, uint64_t bytes, uint64_t options)
+        : MsgBase{0, IPC_MALLOC_MEMORY_MULTI, 0},
+          size(bytes),
+          flags(options)
+    {
+        // Preserve invalid counts for Validate(), but never read beyond the caller's array.
+        providers.provider_count = input.provider_count;
+        if (input.provider_count > MAX_LEASE_PROVIDER_NUM) {
+            return;
+        }
+        for (uint32_t i = 0; i < input.provider_count; ++i) {
+            providers.providers[i].location = input.providers[i].location;
+            if ((flags & UBSM_FLAG_MULTINODE_CUSTOM_SIZE) != 0) {
+                providers.providers[i].size = input.providers[i].size;
+            }
+        }
+    }
+
     int32_t Validate() const
     {
         const auto count = providers.provider_count;
         if (count < 2 || count > MAX_LEASE_PROVIDER_NUM || size == 0) {
+            DBG_LOGERROR("Invalid lease count=" << count << ", max=" << MAX_LEASE_PROVIDER_NUM << ", size=" << size);
             return common::MXM_ERR_PARAM_INVALID;
         }
         if ((flags & ~UBSM_FLAG_MULTINODE_CUSTOM_SIZE) != 0) {
+            DBG_LOGERROR("Unsupported multi-provider lease flags=" << flags);
             return common::MXM_ERR_UBSE_NOT_SUPPORTED;
         }
         uint64_t remaining = size;
@@ -405,17 +426,27 @@ struct MultiLeaseRequest : MsgBase {
             const auto bytes = MemberSize(i);
             const auto &loc = providers.providers[i].location;
             if (!bytes || bytes % (4ULL << 20) || bytes > remaining || loc.slot_id == UINT32_MAX) {
+                DBG_LOGERROR("Invalid lease member, index=" << i << ", slotId=" << loc.slot_id << ", size=" << bytes
+                                                            << ", remaining=" << remaining << ", alignment=4 MiB");
                 return common::MXM_ERR_PARAM_INVALID;
             }
             remaining -= bytes;
             for (uint32_t j = 0; j < i; ++j) {
                 const auto &prev = providers.providers[j].location;
                 if (loc.slot_id == prev.slot_id && loc.socket_id == prev.socket_id && loc.numa_id == prev.numa_id) {
+                    DBG_LOGERROR("Duplicate lease locations, indices=" << j << "," << i << ", slotId=" << loc.slot_id
+                                                                       << ", socketId=" << loc.socket_id
+                                                                       << ", numaId=" << loc.numa_id);
                     return common::MXM_ERR_PARAM_INVALID;
                 }
             }
         }
-        return remaining == 0 ? common::MXM_OK : common::MXM_ERR_PARAM_INVALID;
+        if (remaining != 0) {
+            DBG_LOGERROR("Lease sizes do not match total, size=" << size << ", count=" << count
+                                                                 << ", remaining=" << remaining);
+            return common::MXM_ERR_PARAM_INVALID;
+        }
+        return common::MXM_OK;
     }
 
     uint64_t MemberSize(uint32_t i) const
@@ -426,6 +457,7 @@ struct MultiLeaseRequest : MsgBase {
     int32_t Serialize(NetMsgPacker &packer) const override
     {
         if (providers.provider_count > MAX_LEASE_PROVIDER_NUM) {
+            DBG_LOGERROR("Cannot serialize lease count=" << providers.provider_count);
             return common::MXM_ERR_PARAM_INVALID;
         }
         packer.Serialize(msgVer);
@@ -454,6 +486,7 @@ struct MultiLeaseRequest : MsgBase {
         unpacker.Deserialize(flags);
         unpacker.Deserialize(providers.provider_count);
         if (!unpacker.IsValid() || providers.provider_count > MAX_LEASE_PROVIDER_NUM) {
+            DBG_LOGERROR("Invalid serialized lease count=" << providers.provider_count);
             return common::MXM_ERR_PARAM_INVALID;
         }
         for (uint32_t i = 0; i < providers.provider_count; ++i) {
@@ -496,11 +529,13 @@ struct MultiLeaseResponse : MsgBase {
         unpacker.Deserialize(errCode_);
         unpacker.Deserialize(count);
         if (!unpacker.IsValid() || count > MAX_LEASE_PROVIDER_NUM) {
+            DBG_LOGERROR("Invalid lease response count=" << count);
             return common::MXM_ERR_PARAM_INVALID;
         }
         members.resize(count);
         for (auto &member : members) {
             if (member.Deserialize(unpacker) != UBSM_OK || member.memIds_.size() > MAX_MEMID_NUM) {
+                DBG_LOGERROR("Invalid lease response member, memIdCount=" << member.memIds_.size());
                 return common::MXM_ERR_PARAM_INVALID;
             }
         }
@@ -962,6 +997,7 @@ struct MultiNodeShmCreateRequest : MsgBase {
         uint64_t format{};
         unpacker.Deserialize(format);
         if (format != REGION_FORMAT) {
+            DBG_LOGERROR("Unexpected multi-node pool creation message format=" << format);
             unpacker.Invalidate();
             return MXM_ERR_PARAM_INVALID;
         }
@@ -970,6 +1006,7 @@ struct MultiNodeShmCreateRequest : MsgBase {
         unpacker.Deserialize(hostSizes_);
         unpacker.Deserialize(regionHosts_);
         if (unpacker.Remaining() != 0) {
+            DBG_LOGERROR("Trailing data in pool creation message, bytes=" << unpacker.Remaining());
             unpacker.Invalidate();
             return MXM_ERR_PARAM_INVALID;
         }

@@ -119,6 +119,13 @@ public:
     {
         addrs.push_back(addr);
     }
+    void MarkUnmapped() noexcept
+    {
+        for (auto &fd : fds) {
+            fd = -1;
+        }
+        hasUnmapped_ = true;
+    }
     void CloseAllFd()
     {
         for (auto &item : fds) {
@@ -166,6 +173,7 @@ public:
 
     uint32_t GetMeta(const void *addr, AppBorrowMetaDesc &desc);
 
+    uint32_t MarkUnmapped(const void *addr);
     uint32_t UpdateMeta(const void *addr, AppBorrowMetaDesc &desc);
 
     inline size_t PtrToSegment(void *ptr) const

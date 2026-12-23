@@ -676,6 +676,9 @@ int UbseMemAdapter::LeaseMallocWithLoc(const LeaseMallocWithLocParam &param, ock
         ubs_mem_numa_desc_t numaDesc;
         TP_TRACE_BEGIN(TP_UBSM_CREATE_NUMA_MEM_WITH_LOC);
         ret = pUbseMemNumaCreateWithLender(param.name.c_str(), &lender, 1, &numaDesc);
+        if (ret == UBS_ENGINE_ERR_TIMEOUT) {
+            ret = UBS_ERR_TIMED_OUT;
+        }
         TP_TRACE_END(TP_UBSM_CREATE_NUMA_MEM_WITH_LOC, ret);
         if (ret != UBS_SUCCESS && ret != UBS_ERR_TIMED_OUT) {
             DBG_LOGERROR("pUbseMemNumaCreateWithLender failed, ret=" << ret);
@@ -1487,13 +1490,16 @@ int UbseMemAdapter::GetMultiNodeShmNodeIds(const MultiNodeShmCreateParam &param,
     std::set<uint32_t> allowedSlots;
     for (const auto &host : param.regionHosts) {
         if (host.empty() || host.size() >= MAX_HOST_NAME_DESC_LENGTH || host.find('\0') != std::string::npos) {
+            DBG_LOGERROR("Invalid region host name, index=" << region.node_cnt << ", length=" << host.size());
             return MXM_ERR_PARAM_INVALID;
         }
         const auto node = hostToNode.find(host);
         if (node == hostToNode.end()) {
+            DBG_LOGERROR("Unknown region host, name=" << host);
             return MXM_ERR_SHM_NOT_FOUND;
         }
         if (!allowedSlots.insert(node->second).second) {
+            DBG_LOGERROR("Duplicate region slot, host=" << host << ", slotId=" << node->second);
             return MXM_ERR_PARAM_INVALID;
         }
         region.slot_ids[region.node_cnt++] = node->second;
@@ -1609,9 +1615,12 @@ int UbseMemAdapter::CreateMultiNodeShmPool(const MultiNodeShmCreateParam &param)
         return MXM_ERR_PARAM_INVALID;
     }
     if (param.regionHosts.size() > MAX_SHMEM_REGION_NODE_NUM) {
+        DBG_LOGERROR("Invalid region count=" << param.regionHosts.size() << ", max=" << MAX_SHMEM_REGION_NODE_NUM);
         return MXM_ERR_PARAM_INVALID;
     }
     if (param.regionHosts.size() > UBS_MEM_MAX_SLOT_NUM) {
+        DBG_LOGERROR("Region exceeds UBSE limit, count=" << param.regionHosts.size()
+                                                         << ", max=" << UBS_MEM_MAX_SLOT_NUM);
         return MXM_ERR_UBSE_NOT_SUPPORTED;
     }
     if (!ValidateMultiNodeShmParam(param)) {
@@ -1670,7 +1679,8 @@ int UbseMemAdapter::CreateMultiNodeShmMembers(const MultiNodeShmCreateParam &par
                 DBG_LOGERROR("Creating multi-node pool member failed, poolName="
                              << param.name << ", name=" << name << ", index=" << index
                              << ", hostName=" << param.hostNames[index] << ", nodeId=" << nodeIds[index]
-                             << ", size=" << size << ", createdCount=" << createdNames.size() << ", ret=" << ret);
+                             << ", socketId=" << param.socketIds[index] << ", size=" << size
+                             << ", createdCount=" << createdNames.size() << ", ret=" << ret);
                 RollbackMultiNodeShm(createdNames, param.appContext);
                 return ret;
             }

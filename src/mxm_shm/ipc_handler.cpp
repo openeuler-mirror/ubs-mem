@@ -1582,7 +1582,9 @@ static int ProcessMultiNodeShmCreateRequest(const MultiNodeShmCreateRequest &req
     if (request.regionHosts_.size() > MAX_SHMEM_REGION_NODE_NUM ||
         request.socketIds_.size() != request.hostNames_.size() ||
         std::find(request.socketIds_.begin(), request.socketIds_.end(), UINT32_MAX) != request.socketIds_.end()) {
-        DBG_LOGERROR("Invalid region or socket list for multi-node pool, name=" << request.name_);
+        DBG_LOGERROR("Invalid region or socket list for multi-node pool, name="
+                     << request.name_ << ", regionCount=" << request.regionHosts_.size() << ", providerCount="
+                     << request.hostNames_.size() << ", socketCount=" << request.socketIds_.size());
         response.errCode_ = MXM_ERR_PARAM_INVALID;
         return MXM_ERR_PARAM_INVALID;
     }

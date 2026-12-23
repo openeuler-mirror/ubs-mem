@@ -243,25 +243,34 @@ static uint32_t MapLeasePart(void *base, size_t length, const AppMallocMemoryRes
 {
     if (part.errCode_ != MXM_OK || part.isNuma_ || part.name_.empty() || part.unitSize_ == 0 ||
         part.unitSize_ % getpagesize() != 0 || part.memIds_.size() != 1 + (length - 1) / part.unitSize_) {
+        DBG_LOGERROR("Invalid lease mapping response, name="
+                     << part.name_ << ", ret=" << part.errCode_ << ", numa=" << part.isNuma_ << ", length=" << length
+                     << ", unitSize=" << part.unitSize_ << ", memIdCount=" << part.memIds_.size());
         return MXM_ERR_UBSE_INNER;
     }
     auto target = static_cast<char *>(base);
     for (auto id : part.memIds_) {
         const int fd = ObmmOpenInternal(id, 0, O_RDWR);
         if (fd < 0) {
+            DBG_LOGERROR("Opening lease device failed, name=" << part.name_ << ", memId=" << id << ", fd=" << fd);
             return MXM_ERR_MMAP_VA_FAILED;
         }
-        try {
+        const auto saveRet = RunSdkOperation("Save lease file descriptor", [&] {
             desc.AddFd(fd);
-        } catch (const std::bad_alloc &) {
-            SystemAdapter::Close(fd);
-            throw;
+            return MXM_OK;
+        });
+        if (saveRet != MXM_OK) {
+            if (SystemAdapter::Close(fd) != 0) {
+                DBG_LOGWARN("Closing untracked lease fd failed, name=" << part.name_ << ", errno=" << errno);
+            }
+            return saveRet;
         }
         // The last device may be larger than the requested share. Never overwrite the next member.
         const auto bytes = std::min(length, part.unitSize_);
         auto ret = RackMemFdMap::GetInstance().MapForEachFd(target, bytes, fd, PROT_READ | PROT_WRITE,
                                                             MAP_SHARED | MAP_FIXED, 0);
         if (ret != MXM_OK) {
+            DBG_LOGERROR("Mapping lease device failed, memId=" << id << ", size=" << bytes << ", ret=" << ret);
             return ret;
         }
         target += bytes;
@@ -274,6 +283,8 @@ static uint32_t MapLeasePool(const MultiLeaseRequest &request, const MultiLeaseR
                              void *base, AppBorrowMetaDesc &desc)
 {
     if (response.members.size() != request.providers.provider_count) {
+        DBG_LOGERROR("Lease member count mismatch, expected=" << request.providers.provider_count
+                                                              << ", received=" << response.members.size());
         return MXM_ERR_UBSE_INNER;
     }
     size_t offset = 0;
@@ -282,6 +293,11 @@ static uint32_t MapLeasePool(const MultiLeaseRequest &request, const MultiLeaseR
         const auto length = request.MemberSize(i);
         const auto ret = MapLeasePart(static_cast<char *>(base) + offset, length, part, desc);
         if (ret != MXM_OK) {
+            DBG_LOGERROR("Mapping lease member failed, index="
+                         << i << ", name=" << part.name_
+                         << ", slotId=" << request.providers.providers[i].location.slot_id
+                         << ", socketId=" << request.providers.providers[i].location.socket_id << ", size=" << length
+                         << ", ret=" << ret);
             return ret;
         }
         desc.members.push_back({part.name_, part.memIds_});
@@ -289,6 +305,21 @@ static uint32_t MapLeasePool(const MultiLeaseRequest &request, const MultiLeaseR
     }
     desc.UpdateBorrowMetaDesc({}, request.size, false, response.members.front().name_);
     return BorrowAppMetaMgr::GetInstance().AddMeta(base, desc);
+}
+
+static uint32_t ReleaseLeaseMember(const std::string &name, const std::vector<mem_id> &ids)
+{
+    // Convert an IPC exception for just this member so the caller can save progress and retry it.
+    return RunSdkOperation("Release lease member", [&]() -> uint32_t {
+        const auto ret = IpcCommand::AppFreeMemory("default", name, ids);
+        if (ret == MXM_ERR_LEASE_NOT_FOUND) {
+            return MXM_OK;
+        }
+        if (ret != MXM_OK) {
+            DBG_LOGERROR("Releasing lease member failed, name=" << name << ", ret=" << ret);
+        }
+        return ret;
+    });
 }
 
 // A failed allocation has no application handle. Keep the response until every member is returned.
@@ -307,17 +338,13 @@ static void RetryLeaseRollback(std::list<MultiLeaseResponse> work = {})
             if (part.name_.empty()) {
                 continue;
             }
-            try {
-                const auto ret = IpcCommand::AppFreeMemory("default", part.name_, part.memIds_);
-                if (ret == MXM_OK || ret == MXM_ERR_LEASE_NOT_FOUND) {
-                    part.name_.clear();
-                    continue;
-                }
-            } catch (const std::bad_alloc &) {
-                // Keep this member for the next pass.
+            const auto ret = ReleaseLeaseMember(part.name_, part.memIds_);
+            if (ret == MXM_OK) {
+                part.name_.clear();
+            } else {
+                failed = true;
+                DBG_LOGWARN("Deferring lease rollback, name=" << part.name_ << ", ret=" << ret);
             }
-            failed = true;
-            DBG_LOGWARN("Deferring private lease rollback " << part.name_);
         }
         if (!failed) {
             pool.members.clear();
@@ -336,23 +363,29 @@ uint32_t RackMem::UbsMemMallocMulti(MultiLeaseRequest &request, void **localPtr)
     std::list<MultiLeaseResponse> rollback(1);
     auto &response = rollback.front();
     AppBorrowMetaDesc desc(request.size);
-    auto ret = IpcCommand::AppMallocMulti(request, response);
-    if (ret != MXM_OK) {
-        return ret;
+    const auto ipcRet = IpcCommand::AppMallocMulti(request, response);
+    if (ipcRet != MXM_OK) {
+        DBG_LOGERROR("Requesting multi-provider lease failed, count=" << request.providers.provider_count << ", size="
+                                                                      << request.size << ", ret=" << ipcRet);
+        return ipcRet;
     }
-    void *base = SystemAdapter::MemoryMap(nullptr, request.size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    ret = MXM_ERR_MMAP_VA_FAILED;
+    void *base = MAP_FAILED;
+    const auto ret = RunSdkOperation("Map multi-provider lease", [&]() -> uint32_t {
+        base = SystemAdapter::MemoryMap(nullptr, request.size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (base == MAP_FAILED) {
+            DBG_LOGERROR("Reserving lease address range failed, size=" << request.size << ", errno=" << errno);
+            return MXM_ERR_MMAP_VA_FAILED;
+        }
+        return MapLeasePool(request, response, base, desc);
+    });
+    if (ret == MXM_OK) {
+        *localPtr = base;
+        return MXM_OK;
+    }
     if (base != MAP_FAILED) {
-        try {
-            ret = MapLeasePool(request, response, base, desc);
-        } catch (const std::bad_alloc &) {
-            ret = MXM_ERR_MALLOC_FAIL;
+        if (SystemAdapter::MemoryUnMap(base, request.size) != 0) {
+            DBG_LOGWARN("Lease rollback unmap failed, size=" << request.size << ", errno=" << errno);
         }
-        if (ret == MXM_OK) {
-            *localPtr = base;
-            return MXM_OK;
-        }
-        SystemAdapter::MemoryUnMap(base, request.size);
         desc.CloseAllFd();
     }
     RetryLeaseRollback(std::move(rollback));
@@ -365,29 +398,36 @@ static uint32_t FreeLeasePool(void *ptr, const std::string &expectedName)
     std::lock_guard<std::mutex> guard(releaseMutex);
     auto &manager = BorrowAppMetaMgr::GetInstance();
     AppBorrowMetaDesc desc;
-    if (manager.GetMeta(ptr, desc) != MXM_OK || desc.GetName() != expectedName || desc.members.empty()) {
+    const auto lookup = manager.GetMeta(ptr, desc);
+    if (lookup != MXM_OK || desc.GetName() != expectedName || desc.members.empty()) {
+        DBG_LOGERROR("Invalid lease release record, name=" << expectedName << ", ret=" << lookup);
+        if (lookup == MXM_ERR_MALLOC_FAIL) {
+            return lookup;
+        }
         return MXM_ERR_PARAM_INVALID;
     }
     const auto size = desc.GetActualMapFileSize();
     if (!desc.GetHasUnmapped()) {
         // Retain the address as a retry key until every remote lease has been returned.
         if (SystemAdapter::MemoryMap(ptr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != ptr) {
+            DBG_LOGERROR("Protecting lease range for release failed, name=" << expectedName << ", errno=" << errno);
             return MXM_ERR_MMAP_VA_FAILED;
         }
-        desc.CloseAllFd();
-        desc.SetHasUnmapped(true);
-        const auto saved = manager.UpdateMeta(ptr, desc);
+        // Retire the stored descriptors without allocating before close can make their numbers reusable.
+        const auto saved = manager.MarkUnmapped(ptr);
         if (saved != MXM_OK) {
             return saved;
         }
+        desc.CloseAllFd();
+        desc.MarkUnmapped();
     }
     uint32_t error = MXM_OK;
     for (auto &part : desc.members) {
         if (part.name.empty()) {
             continue;
         }
-        const auto ret = IpcCommand::AppFreeMemory("default", part.name, part.ids);
-        if (ret == MXM_OK || ret == MXM_ERR_LEASE_NOT_FOUND) {
+        const auto ret = ReleaseLeaseMember(part.name, part.ids);
+        if (ret == MXM_OK) {
             part.name.clear();
         } else if (error == MXM_OK) {
             error = ret;
@@ -406,6 +446,7 @@ static uint32_t FreeLeasePool(void *ptr, const std::string &expectedName)
         return ret;
     }
     if (SystemAdapter::MemoryUnMap(ptr, size) != 0) {
+        DBG_LOGERROR("Releasing lease address range failed, name=" << expectedName << ", errno=" << errno);
         const auto restored = manager.AddMeta(ptr, desc);
         return restored == MXM_OK ? static_cast<uint32_t>(MXM_ERR_MMAP_VA_FAILED) : restored;
     }
@@ -423,8 +464,8 @@ uint32_t RackMem::UbsMemFree(void *ptr)
     AppBorrowMetaDesc metaDesc(0);
     auto getMeta = BorrowAppMetaMgr::GetInstance().GetMeta(ptr, metaDesc);
     if (BresultFail(getMeta)) {
-        DBG_LOGERROR("Rack mem free invalid addr: " << ptr);
-        return MXM_ERR_PARAM_INVALID;
+        DBG_LOGERROR("Lease metadata lookup failed, ret=" << getMeta);
+        return getMeta == MXM_ERR_MALLOC_FAIL ? getMeta : static_cast<uint32_t>(MXM_ERR_PARAM_INVALID);
     }
     if (!metaDesc.members.empty()) {
         return FreeLeasePool(ptr, metaDesc.GetName());

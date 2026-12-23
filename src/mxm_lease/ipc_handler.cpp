@@ -271,6 +271,10 @@ static int BorrowMemoryWithLender(const AppMallocMemoryWithLocRequest &request, 
     }
     if (member && (result.slotId != param.slotId || result.unitSize == 0 || result.memIds.empty() ||
                    result.memIds.size() != 1 + (param.size - 1) / result.unitSize)) {
+        DBG_LOGERROR("Unexpected lease result, name=" << param.name << ", requestedSlot=" << param.slotId
+                                                      << ", actualSlot=" << result.slotId
+                                                      << ", unitSize=" << result.unitSize << ", size=" << param.size
+                                                      << ", memIdCount=" << result.memIds.size());
         return MXM_ERR_UBSE_INNER;
     }
     ret = MLSManager::GetInstance().FinishAddUsedMem(param.name, result.numaId, result.unitSize, result.slotId,
@@ -302,11 +306,13 @@ static int BorrowMultiLease(const MultiLeaseRequest &request, MultiLeaseResponse
     uint32_t local = UINT32_MAX;
     ret = mxm::UbseMemAdapter::EnsureGetLocalNodeId(local);
     if (ret != MXM_OK || local == UINT32_MAX) {
+        DBG_LOGERROR("Cannot resolve local slot for aggregate lease, slotId=" << local << ", ret=" << ret);
         return MXM_ERR_UBSE_INNER;
     }
     const auto count = request.providers.provider_count;
     for (uint32_t i = 0; i < count; ++i) {
         if (request.providers.providers[i].location.slot_id == local) {
+            DBG_LOGERROR("Local lease provider is unsupported, index=" << i << ", slotId=" << local);
             return MXM_ERR_UBSE_NOT_SUPPORTED;
         }
     }
@@ -334,23 +340,38 @@ static int BorrowMultiLease(const MultiLeaseRequest &request, MultiLeaseResponse
     } catch (const std::exception &e) {
         DBG_LOGERROR("Starting aggregate lease failed: " << e.what());
         ret = MXM_ERR_MALLOC_FAIL;
+    } catch (...) {
+        DBG_LOGERROR("Unknown exception starting aggregate lease, submitted=" << jobs.size());
+        ret = MXM_ERR_UBSE_INNER;
     }
     // Drain every submitted job before rolling back, including late successes.
-    for (auto &job : jobs) {
+    for (size_t i = 0; i < jobs.size(); ++i) {
         try {
-            const auto result = job.get();
-            if (ret == MXM_OK) {
-                ret = result;
+            const auto result = jobs[i].get();
+            if (result != MXM_OK) {
+                DBG_LOGERROR("Lease member failed, index=" << i << ", slotId="
+                                                           << request.providers.providers[i].location.slot_id
+                                                           << ", ret=" << result);
+                if (ret == MXM_OK) {
+                    ret = result;
+                }
             }
         } catch (const std::exception &e) {
-            DBG_LOGERROR("Aggregate lease member failed: " << e.what());
+            DBG_LOGERROR("Aggregate lease member exception, index=" << i << ", reason=" << e.what());
+            ret = MXM_ERR_UBSE_INNER;
+        } catch (...) {
+            DBG_LOGERROR("Unknown aggregate lease member exception, index=" << i);
             ret = MXM_ERR_UBSE_INNER;
         }
     }
     if (ret != MXM_OK) {
         for (const auto &member : allocations) {
             if (member.acquired) {
-                RollBackBorrowNewMemory(member.name, false);
+                try {
+                    RollBackBorrowNewMemory(member.name, false);
+                } catch (...) {
+                    DBG_LOGERROR("Exception rolling back aggregate lease member, name=" << member.name);
+                }
             }
         }
         response.members.clear();
@@ -363,6 +384,7 @@ int MxmServerMsgHandle::AppMallocMulti(const MsgBase *req, MsgBase *rsp, const M
     auto request = dynamic_cast<const MultiLeaseRequest *>(req);
     auto response = dynamic_cast<MultiLeaseResponse *>(rsp);
     if (request == nullptr || response == nullptr) {
+        DBG_LOGERROR("Invalid multi-provider lease request or response, pid=" << udsInfo.pid);
         return MXM_ERR_NULLPTR;
     }
     response->errCode_ = BorrowMultiLease(*request, *response, udsInfo);

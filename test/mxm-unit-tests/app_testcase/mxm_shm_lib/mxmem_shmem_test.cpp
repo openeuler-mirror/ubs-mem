@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <sys/mman.h>
 #include <mockcpp/mockcpp.hpp>
+#include <stdexcept>
 #include "securec.h"
 
 #define private public
@@ -143,6 +144,29 @@ static ubs_mem_providers_t BuildMultiNodeProviders()
     EXPECT_EQ(strcpy_s(providers.providers[0].host_name, sizeof(providers.providers[0].host_name), "host1"), EOK);
     EXPECT_EQ(strcpy_s(providers.providers[1].host_name, sizeof(providers.providers[1].host_name), "host2"), EOK);
     return providers;
+}
+
+TEST_F(UbsmemShmemAllocateTest, MultiNodeRejectsInvalidEqualSharesBeforeIpc)
+{
+    auto providers = BuildMultiNodeProviders();
+    MOCKER(ShmIpcCommand::IpcCallShmCreateMultiNodePool).expects(never());
+    // With two members, truncating the odd byte would otherwise produce an aligned share.
+    for (const size_t size : {0UL, (8UL << 20) + 1, 12UL << 20}) {
+        EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("even_pool", size, valid_mode, 0, &providers),
+                  UBSM_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(UbsmemShmemAllocateTest, MultiNodeCreateConvertsExceptionsToPublicErrors)
+{
+    auto providers = BuildMultiNodeProviders();
+    MOCKER(ShmIpcCommand::IpcCallShmCreateMultiNodePool)
+        .expects(exactly(2))
+        .will(throws(std::bad_alloc()))
+        .then(throws(std::runtime_error("IPC failed")));
+    EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("pool", 8UL << 20, valid_mode, 0, &providers),
+              UBSM_ERR_MALLOC_FAIL);
+    EXPECT_EQ(ubsmem_shmem_allocate_with_multi_provider("pool", 8UL << 20, valid_mode, 0, &providers), UBSM_ERR_MEMLIB);
 }
 
 TEST_F(UbsmemShmemAllocateTest, MultiNodeRejectsInvalidExplicitRegion)

@@ -15,6 +15,7 @@
 #include "RackMem.h"
 #include "log.h"
 #include "rack_mem_lib.h"
+#include "rack_mem_lib_common.h"
 #include "ubsm_ptracer.h"
 
 using namespace ock::mxmd;
@@ -142,29 +143,19 @@ SHMEM_API int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_lo
 SHMEM_API int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers, size_t size,
                                                        uint64_t flags, void **local_ptr)
 {
-    if (providers == nullptr || local_ptr == nullptr || providers->provider_count > MAX_LEASE_PROVIDER_NUM) {
-        return UBSM_ERR_PARAM_INVALID;
-    }
-    MultiLeaseRequest request;
-    request.size = size;
-    request.flags = flags;
-    request.providers.provider_count = providers->provider_count;
-    for (uint32_t i = 0; i < providers->provider_count; ++i) {
-        auto &member = request.providers.providers[i];
-        member.location = providers->providers[i].location;
-        if (flags & UBSM_FLAG_MULTINODE_CUSTOM_SIZE) {
-            member.size = providers->providers[i].size;
+    return GetErrCode(RunSdkOperation(__func__, [&]() -> uint32_t {
+        if (providers == nullptr || local_ptr == nullptr) {
+            DBG_LOGERROR("Invalid lease arguments, providersNull=" << (providers == nullptr)
+                                                                   << ", outputNull=" << (local_ptr == nullptr));
+            return MXM_ERR_PARAM_INVALID;
         }
-    }
-    const auto ret = request.Validate();
-    if (ret != MXM_OK) {
-        return GetErrCode(ret);
-    }
-    try {
-        return GetErrCode(RackMem::GetInstance().UbsMemMallocMulti(request, local_ptr));
-    } catch (const std::bad_alloc &) {
-        return UBSM_ERR_MALLOC_FAIL;
-    }
+        MultiLeaseRequest request(*providers, size, flags);
+        const auto ret = request.Validate();
+        if (ret != MXM_OK) {
+            return ret;
+        }
+        return RackMem::GetInstance().UbsMemMallocMulti(request, local_ptr);
+    }));
 }
 
 uint32_t ubsmem_lease_free_impl(void *local_ptr)
@@ -178,15 +169,12 @@ uint32_t ubsmem_lease_free_impl(void *local_ptr)
 
 SHMEM_API int ubsmem_lease_free(void *local_ptr)
 {
-    TP_TRACE_BEGIN(TP_UBSM_FREE);
-    uint32_t hr;
-    try {
-        hr = ubsmem_lease_free_impl(local_ptr);
-    } catch (const std::bad_alloc &) {
-        hr = MXM_ERR_MALLOC_FAIL;
-    }
-    TP_TRACE_END(TP_UBSM_FREE, hr);
-    return GetErrCode(hr);
+    return GetErrCode(RunSdkOperation(__func__, [&] {
+        TP_TRACE_BEGIN(TP_UBSM_FREE);
+        const auto ret = ubsmem_lease_free_impl(local_ptr);
+        TP_TRACE_END(TP_UBSM_FREE, ret);
+        return ret;
+    }));
 }
 
 int ubsmem_lookup_cluster_statistic_impl(ubsmem_cluster_info_t *info)

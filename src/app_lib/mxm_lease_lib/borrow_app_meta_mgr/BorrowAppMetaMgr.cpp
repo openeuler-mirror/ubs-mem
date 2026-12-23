@@ -27,6 +27,7 @@ uint32_t BorrowAppMetaMgr::AddMeta(const void *addr, const AppBorrowMetaDesc &de
         dagger::Locker<SpinLock> guard(&mapLock[key]);
         appBorrowInfoMap[key].insert_or_assign(addr, std::move(copy));
     } catch (const std::bad_alloc &) {
+        LogSdkException(__func__, "Out of memory handling lease metadata");
         return MXM_ERR_MALLOC_FAIL;
     }
     return UBSM_OK;
@@ -126,6 +127,7 @@ uint32_t BorrowAppMetaMgr::GetAllUsedMemoryNames(std::vector<std::string> &names
             }
         }
     } catch (const std::bad_alloc &) {
+        LogSdkException(__func__, "Out of memory handling lease metadata");
         names.clear();
         return MXM_ERR_MALLOC_FAIL;
     }
@@ -162,15 +164,36 @@ uint32_t BorrowAppMetaMgr::GetMeta(const void *addr, AppBorrowMetaDesc &desc)
         dagger::Locker<SpinLock> guard(&mapLock[key]);
         const auto find = appBorrowInfoMap[key].find(addr);
         if (find == appBorrowInfoMap[key].end()) {
+            DBG_LOGERROR("Lease metadata lookup failed, record not found");
             return MXM_ERR_LEASE_NOT_FOUND;
         }
         desc = find->second;
         if (desc.GetName().empty()) {
+            DBG_LOGERROR("Lease metadata contains an empty name");
             return MXM_ERR_PARAM_INVALID;
         }
     } catch (const std::bad_alloc &) {
+        LogSdkException(__func__, "Out of memory handling lease metadata");
         return MXM_ERR_MALLOC_FAIL;
     }
+    return UBSM_OK;
+}
+
+uint32_t BorrowAppMetaMgr::MarkUnmapped(const void *addr)
+{
+    if (addr == nullptr) {
+        DBG_LOGERROR("Cannot mark a null lease address unmapped");
+        return MXM_ERR_PARAM_INVALID;
+    }
+    const auto key = PtrToSegment(addr);
+    dagger::Locker<SpinLock> guard(&mapLock[key]);
+    auto &records = appBorrowInfoMap[key];
+    auto it = records.find(addr);
+    if (it == records.end()) {
+        DBG_LOGERROR("Cannot mark lease unmapped, record not found");
+        return MXM_ERR_LEASE_NOT_FOUND;
+    }
+    it->second.MarkUnmapped();
     return UBSM_OK;
 }
 
@@ -184,11 +207,13 @@ uint32_t BorrowAppMetaMgr::UpdateMeta(const void *addr, AppBorrowMetaDesc &desc)
     dagger::Locker<SpinLock> guard(&mapLock[key]);
     auto find = appBorrowInfoMap[key].find(addr);
     if (find == appBorrowInfoMap[key].end()) {
+        DBG_LOGERROR("Lease metadata update failed, record not found");
         return MXM_ERR_LEASE_NOT_FOUND;
     }
     try {
         find->second = desc;
     } catch (const std::bad_alloc &) {
+        LogSdkException(__func__, "Out of memory handling lease metadata");
         return MXM_ERR_MALLOC_FAIL;
     }
     return UBSM_OK;

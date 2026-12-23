@@ -1200,6 +1200,8 @@ static int GetPoolRegionHosts(const ubs_mem_shmem_region_t *region, std::vector<
         return MXM_OK;
     }
     if (region->node_count == 0 || region->node_count > MAX_SHMEM_REGION_NODE_NUM) {
+        DBG_LOGERROR("Invalid shared pool region count=" << region->node_count
+                                                         << ", max=" << MAX_SHMEM_REGION_NODE_NUM);
         return MXM_ERR_PARAM_INVALID;
     }
     std::set<std::string> uniqueHosts;
@@ -1215,18 +1217,17 @@ static int GetPoolRegionHosts(const ubs_mem_shmem_region_t *region, std::vector<
     return MXM_OK;
 }
 
-SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
-                                                        const ubs_mem_providers_t *providers)
-try {
+static uint32_t AllocateMultiProviderPool(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                          const ubs_mem_providers_t *providers)
+{
     const auto ret = ValidateParameters(name, size, mode, flags, providers);
     if (ret != MXM_OK) {
-        DBG_LOGERROR("Invalid parameters, name= " << name << " ret=" << ret);
-        return GetErrCode(ret);
+        return ret;
     }
     std::vector<std::string> regionHosts;
     const auto regionRet = GetPoolRegionHosts(providers->region, regionHosts);
     if (regionRet != MXM_OK) {
-        return GetErrCode(regionRet);
+        return regionRet;
     }
     std::vector<uint32_t> socketIds;
     socketIds.reserve(providers->provider_count);
@@ -1247,12 +1248,17 @@ try {
         name, static_cast<uint64_t>(size), mode, flags, socketIds, hostNames, hostSizes, regionHosts);
     if (createRet != UBSM_OK) {
         DBG_LOGERROR("Multi-node shared memory pool allocation failed, name=" << name << ", ret=" << createRet);
-        return GetErrCode(createRet);
+        return createRet;
     }
     DBG_LOGINFO("Allocate multi-node shared memory pool successfully, name=" << name);
-    return GetErrCode(UBSM_OK);
-} catch (const std::bad_alloc &) {
-    return GetErrCode(MXM_ERR_MALLOC_FAIL);
+    return MXM_OK;
+}
+
+SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                                        const ubs_mem_providers_t *providers)
+{
+    return GetErrCode(
+        RunSdkOperation(__func__, [&] { return AllocateMultiProviderPool(name, size, mode, flags, providers); }));
 }
 
 SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name)
