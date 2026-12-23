@@ -32,7 +32,7 @@ constexpr size_t MEMBER_SUFFIX_LENGTH = 4;
 constexpr size_t MIB = 1024UL * 1024;
 
 struct ExampleConfig {
-    ubs_mem_providers_t providers{};
+    ubs_mem_providers_v2_t providers{};
     ubs_mem_shmem_region_t region{};
     size_t totalSize{};
     uint64_t flags{UBSM_FLAG_NONCACHE};
@@ -304,7 +304,7 @@ int RunExample(const ExampleConfig &config)
     }
     const auto size = config.totalSize;
     auto ret =
-        ubsmem_shmem_allocate_with_multi_provider(name, size, S_IRUSR | S_IWUSR, config.flags, &config.providers);
+        ubsmem_shmem_allocate_with_multi_provider_v2(name, size, S_IRUSR | S_IWUSR, config.flags, &config.providers);
     if (ret != UBSM_OK) {
         std::fprintf(stderr, "Failed to allocate pool: name=%s, size=%zu, ret=%d\n", name, size, ret);
         return 1;

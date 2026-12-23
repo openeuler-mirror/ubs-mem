@@ -12,6 +12,7 @@
 
 #include <sys/mman.h>
 #include <limits>
+#include <memory>
 #include <new>
 #include <set>
 #include "ubs_mem.h"
@@ -22,6 +23,7 @@
 #include "rack_mem_functions.h"
 #include "rack_mem_lib.h"
 #include "rack_mem_macros.h"
+#include "securec.h"
 #include "shm_ipc_command.h"
 #include "ubsm_ptracer.h"
 
@@ -1093,7 +1095,7 @@ SHMEM_API int ubsmem_shmem_ipc_resume(void)
     return GetErrCode(UBSM_OK);
 }
 
-static int ValidateMultiNodeShmSizes(size_t size, uint64_t flags, const ubs_mem_providers_t &providers)
+static int ValidateMultiNodeShmSizes(size_t size, uint64_t flags, const ubs_mem_providers_v2_t &providers)
 {
     if (!UseCustomMultiNodeShmSizes(flags)) {
         if (size == 0 || size % providers.provider_count != 0) {
@@ -1142,7 +1144,7 @@ static int ValidateMultiNodeShmSizes(size_t size, uint64_t flags, const ubs_mem_
 }
 
 static int ValidateParameters(const char *name, size_t size, mode_t, uint64_t flags,
-                              const ubs_mem_providers_t *providers)
+                              const ubs_mem_providers_v2_t *providers)
 {
     if (providers == nullptr) {
         DBG_LOGERROR("providers is nullptr.");
@@ -1218,7 +1220,7 @@ static int GetPoolRegionHosts(const ubs_mem_shmem_region_t *region, std::vector<
 }
 
 static uint32_t AllocateMultiProviderPool(const char *name, size_t size, mode_t mode, uint64_t flags,
-                                          const ubs_mem_providers_t *providers)
+                                          const ubs_mem_providers_v2_t *providers)
 {
     const auto ret = ValidateParameters(name, size, mode, flags, providers);
     if (ret != MXM_OK) {
@@ -1256,6 +1258,40 @@ static uint32_t AllocateMultiProviderPool(const char *name, size_t size, mode_t 
 
 SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
                                                         const ubs_mem_providers_t *providers)
+{
+    static_assert(MAX_MULTINODE_HOST_NUM <= MAX_MULTINODE_PROVIDER_NUM);
+    std::unique_ptr<ubs_mem_providers_v2_t> converted;
+    const auto ret = RunSdkOperation(__func__, [&]() -> uint32_t {
+        if (providers == nullptr || providers->host_count < MIN_MULTINODE_SHM_PROVIDER_COUNT ||
+            providers->host_count > MAX_MULTINODE_HOST_NUM) {
+            DBG_LOGERROR("Invalid multi-node provider list or host count");
+            return MXM_ERR_PARAM_INVALID;
+        }
+        // Value initialization leaves region null, preserving cluster-wide access for V1.
+        converted = std::make_unique<ubs_mem_providers_v2_t>();
+        converted->provider_count = providers->host_count;
+        for (uint32_t i = 0; i < providers->host_count; ++i) {
+            auto &member = converted->providers[i];
+            member.socket_id = providers->socket_id;
+            if (memcpy_s(member.host_name, sizeof(member.host_name), providers->host_names[i],
+                         sizeof(providers->host_names[i])) != EOK) {
+                DBG_LOGERROR("Failed to copy provider host name, index=" << i);
+                return MXM_ERR_PARAM_INVALID;
+            }
+            if (UseCustomMultiNodeShmSizes(flags)) {
+                member.size = providers->host_sizes[i];
+            }
+        }
+        return MXM_OK;
+    });
+    if (ret != MXM_OK) {
+        return GetErrCode(ret);
+    }
+    return ubsmem_shmem_allocate_with_multi_provider_v2(name, size, mode, flags, converted.get());
+}
+
+SHMEM_API int ubsmem_shmem_allocate_with_multi_provider_v2(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                                           const ubs_mem_providers_v2_t *providers)
 {
     return GetErrCode(
         RunSdkOperation(__func__, [&] { return AllocateMultiProviderPool(name, size, mode, flags, providers); }));

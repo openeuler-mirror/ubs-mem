@@ -147,6 +147,31 @@ SHMEM_API int ubsmem_shmem_allocate_with_provider(const ubs_mem_provider_t *src_
                                                   mode_t mode, uint64_t flags);
 
 /**
+ * @brief Create a shared-memory pool backed by multiple provider nodes.
+ *
+ * By default, size is divided equally among all providers. When UBSM_FLAG_MULTINODE_CUSTOM_SIZE is set, each
+ * provider uses the corresponding host_sizes entry instead. In that mode, every active host_sizes entry must be
+ * positive and 4 MiB aligned, and their sum must equal size.
+ *
+ * The pool members are named by appending four hexadecimal digits to name. The first two digits encode
+ * host_count - 1 and the last two encode the zero-based provider index. For example, a 16-provider pool named
+ * "name" contains member "name" at index 0 and members "name0f01" through "name0f0f" at indices 1 through 15.
+ *
+ * @param name [in] Globally unique, non-empty pool name. It must leave room for the four-character member suffix.
+ * @param size [in] Total pool size in bytes. Without custom sizes, it must be evenly divisible by host_count and
+ * each provider's share must be 4 MiB aligned.
+ * @param mode [in] Unix read/write permission bits used to control access to every pool member.
+ * @param flags [in] A valid combination of UBSM_FLAG_* shared-memory creation flags, excluding UBSM_FLAG_WITH_LOCK. Set
+ * UBSM_FLAG_MULTINODE_CUSTOM_SIZE to use providers->host_sizes.
+ * @param providers [in] Provider list. host_count must be in [2, MAX_MULTINODE_HOST_NUM], and every active
+ * host_names entry must be a non-empty, null-terminated host name.
+ * providers->socket_id must explicitly select a socket plane on every provider; UINT32_MAX is not allowed.
+ * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
+ */
+SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                                        const ubs_mem_providers_t *providers);
+
+/**
  * @brief Create a shared-memory pool backed by multiple host/socket pairs.
  *
  * By default, size is divided equally among all providers. When UBSM_FLAG_MULTINODE_CUSTOM_SIZE is set, each
@@ -171,8 +196,8 @@ SHMEM_API int ubsmem_shmem_allocate_with_provider(const ubs_mem_provider_t *src_
  * The region is fixed at creation. Mapping also requires the usual Unix permissions.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
-SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mode_t mode, uint64_t flags,
-                                                        const ubs_mem_providers_t *providers);
+SHMEM_API int ubsmem_shmem_allocate_with_multi_provider_v2(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                                           const ubs_mem_providers_v2_t *providers);
 
 /**
  * @brief Delete every member of a named multi-node shared-memory pool.
@@ -180,7 +205,7 @@ SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t
  * Deletion fails if any member is still in use. The caller supplies the original pool name, not a generated member
  * name.
  *
- * @param name [in] Non-empty pool name passed to ubsmem_shmem_allocate_with_multi_provider().
+ * @param name [in] Non-empty pool name passed to either multi-provider allocation API.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
 SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name);

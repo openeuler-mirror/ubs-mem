@@ -19,6 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -83,7 +84,7 @@ extern "C" {
 #define UBSM_FLAG_MMAP_HUGETLB_PMD 0x20UL
 /** Present leased memory as a remote NUMA node; valid only for lease allocation APIs. */
 #define UBSM_FLAG_MALLOC_WITH_NUMA 0x40UL
-/** Use providers[i].size to specify each provider's size; valid only for multi-node pool allocation. */
+/** Use host_sizes[i] (V1) or providers[i].size (V2) for per-member pool sizes. */
 #define UBSM_FLAG_MULTINODE_CUSTOM_SIZE 0x80UL
 /** Constant representing 4 KB. */
 #define FOUR_KB 4096
@@ -321,6 +322,18 @@ typedef struct {
     uint32_t port_id;
 } ubs_mem_provider_t;
 
+/** Provider set for a multi-node shared-memory pool. */
+typedef struct {
+    /** Required socket plane ID used on every provider. UINT32_MAX is not allowed. */
+    uint32_t socket_id;
+    /** Number of valid entries in host_names and host_sizes; valid range is [2, MAX_MULTINODE_HOST_NUM]. */
+    uint32_t host_count;
+    /** Null-terminated provider host names; only entries in [0, host_count) are used. */
+    char host_names[MAX_MULTINODE_HOST_NUM][MAX_HOST_NAME_DESC_LENGTH];
+    /** Per-provider sizes; used only when UBSM_FLAG_MULTINODE_CUSTOM_SIZE is specified. */
+    size_t host_sizes[MAX_MULTINODE_HOST_NUM];
+} ubs_mem_providers_t;
+
 /** One distinct host/socket pair in a shared-memory pool. */
 typedef struct {
     char host_name[MAX_HOST_NAME_DESC_LENGTH];
@@ -339,7 +352,7 @@ typedef struct {
     ubs_mem_shmem_provider_t providers[MAX_MULTINODE_PROVIDER_NUM];
     /** NULL selects the entire cluster. Valid only for the duration of the allocation call. */
     const ubs_mem_shmem_region_t *region;
-} ubs_mem_providers_t;
+} ubs_mem_providers_v2_t;
 
 #ifdef __cplusplus
 }

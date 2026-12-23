@@ -364,7 +364,7 @@ int ubsmem_shmem_allocate(const char *region_name, const char *name, size_t size
 |UBSM_FLAG_ONLY_IMPORT_NONCACHE|表示是否开启半NonCache模式，该模式下共享的内存导入方使用NonCache模式，导出方使用Cacheable模式。|该模式下，需要在BIOS的启动参数中配置snoop参数。|
 |UBSM_FLAG_MEM_ANONYMOUS|带有该flag的共享内存，在一段时间内（最少5min）没有任何使用方时，UBSE会自动将其回收。|-|
 |UBSM_FLAG_MMAP_HUGETLB_PMD|带有该flag的共享内存，映射时会以2MB大页为粒度进行。|-|
-|UBSM_FLAG_MULTINODE_CUSTOM_SIZE|使用`providers[i].size`指定各成员的请求大小，取值为`0x80UL`。|仅适用于`ubsmem_shmem_allocate_with_multi_provider`，不适用于普通及单提供节点创建接口。有效项须大于0、为4 MiB的整数倍，且总和等于`size`；未设置时均分`size`并忽略`providers[i].size`。|
+|UBSM_FLAG_MULTINODE_CUSTOM_SIZE|按成员指定请求大小，取值为 `0x80UL`。|多节点共享池 V1 使用 `host_sizes[i]`，V2 使用 `providers[i].size`。各项须为 4 MiB 的正整数倍，且总和等于 `size`。未设置时均分总容量，忽略各项大小。|
 
 **表 2 <a id="table006"></a>** 共享内存的flags可组合关系
 
@@ -438,14 +438,17 @@ typedef struct {
 
 **接口功能**
 
-按 `providers` 数组顺序创建共享内存池。每个成员对应一个主机和一个 Socket，可从同一台或多台主机选取多个 Socket。
+原接口（V1）保留原有参数布局。所有提供节点使用同一个 Socket ID，默认不限制映射节点范围，访问仍需满足 Unix 权限。需要为不同成员选择 Socket 或指定映射节点名单时，请使用下节的 V2 接口。
+
+在指定的多个内存提供节点上创建共享内存池。池成员的顺序由`host_names`数组中的节点顺序确定。
 
 >[!NOTE] 说明
 >
->- 每个池支持 2～256 个成员。主机名可以重复，但主机名与 Socket ID 的组合必须唯一。解析后的 slot ID 与 Socket ID 组合也必须唯一。
->- 默认按成员数均分总容量，忽略各成员的 `size`。设置 `UBSM_FLAG_MULTINODE_CUSTOM_SIZE` 后按成员指定容量。
->- 每个成员的请求大小必须为 4 MiB 的正整数倍。UBSE 校验同一节点各 Socket 的合计容量。映射长度必须等于各成员实际分配大小之和。
->- 下标为0的成员使用池基础名称，其余成员在基础名称后追加四位十六进制后缀。后缀前两位表示`provider_count - 1`，后两位表示成员下标。例如，四成员共享内存池`pool`的成员名称分别为`pool`、`pool0301`、`pool0302`和`pool0303`。
+>- 内存提供节点数量为2～256。实际可用节点数量受网络拓扑、可用资源及UBSE服务能力限制。
+>- 内存提供节点的主机名及其解析得到的节点标识均不得重复。
+>- 未设置`UBSM_FLAG_MULTINODE_CUSTOM_SIZE`时，请求总大小在各提供节点之间均匀分配，忽略`host_sizes`；设置该标志时，按照`host_sizes`指定的大小分别分配。
+>- 各提供节点的请求大小必须大于0，且为4 MiB的整数倍。实际分配大小由UBSE分配粒度决定，映射长度必须等于各成员实际分配大小之和。
+>- 下标为0的成员使用池基础名称，其余成员在基础名称后追加四位十六进制后缀。后缀前两位表示`host_count - 1`，后两位表示提供节点下标。例如，四节点共享内存池`pool`的成员名称分别为`pool`、`pool0301`、`pool0302`和`pool0303`。
 >- 共享内存池的映射和删除操作应使用对应的多提供节点接口，并传入池基础名称。
 
 同一 ubsmd 内，多节点池 create/delete 与 map/unmap 共用服务端互斥锁，锁覆盖成员发现、创建/删除及失败补偿，避免删除正在创建中的池成员。该锁仅在当前 daemon 内生效，不保证跨 daemon 的分布式事务或整池操作的原子性。
@@ -462,10 +465,71 @@ int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t size, mod
 |参数名|数据类型|参数类型|描述|
 |--|--|--|--|
 |name|const char *|入参|非空且全局唯一的共享内存池基础名称，有效长度为1～43字节，不包括“\0”。字符规则与普通共享内存名称相同，须为成员后缀预留四字节。|
+|size|size_t|入参|共享内存池的请求总大小，单位为字节。均分模式下必须能被`host_count`整除，且每个节点的大小为4 MiB的整数倍；自定义模式下必须等于有效`host_sizes`项之和。|
+|mode|mode_t|入参|各池成员的Unix读写权限位，用于控制映射访问权限。|
+|flags|uint64_t|入参|共享内存创建标志，标志含义及组合规则参见[表1 共享内存的flags](#table005)和[表2 共享内存的flags可组合关系](#table006)。不支持`UBSM_FLAG_WITH_LOCK`；支持设置`UBSM_FLAG_MULTINODE_CUSTOM_SIZE`，以指定各提供节点的分配大小。该自定义标志不适用于普通及单提供节点创建接口。|
+|providers|const ubs_mem_providers_t *|入参|非空的提供节点集合，定义及字段含义如下。|
+
+数据结构说明：
+
+```C++
+#define MAX_MULTINODE_HOST_NUM 256
+#define MAX_HOST_NAME_DESC_LENGTH 64
+
+typedef struct {
+    uint32_t socket_id;
+    uint32_t host_count;
+    char host_names[MAX_MULTINODE_HOST_NUM][MAX_HOST_NAME_DESC_LENGTH];
+    size_t host_sizes[MAX_MULTINODE_HOST_NUM];
+} ubs_mem_providers_t;
+```
+
+|字段名|描述|
+|--|--|
+|socket_id|所有提供节点共同使用的socket平面标识，必须显式指定。取值为`UINT32_MAX`时返回`UBSM_ERR_PARAM_INVALID`。不支持为各节点分别指定socket平面、NUMA节点或端口；NUMA节点和端口由UBSE选择。|
+|host_count|有效提供节点数量，取值范围为`[2, MAX_MULTINODE_HOST_NUM]`。|
+|host_names|按创建顺序填写的节点名称数组，仅使用下标`[0, host_count)`。每项必须非空，并在64字节容量内包含结尾NUL。|
+|host_sizes|每个节点的请求大小，单位为字节。仅在设置`UBSM_FLAG_MULTINODE_CUSTOM_SIZE`时使用；每项必须大于0且为4 MiB的整数倍，有效项之和必须等于`size`。|
+
+**返回值**
+
+|返回值|描述|
+|--|--|
+|0|操作成功。|
+|非0|操作失败。具体错误码根据返回值不同参考[错误码](#错误码)。|
+
+#### ubsmem\_shmem\_allocate\_with\_multi\_provider\_v2
+
+**接口功能**
+
+按 `providers` 数组顺序创建共享内存池。每个成员对应一个主机和一个 Socket，可从同一台或多台主机选取多个 Socket。
+
+>[!NOTE] 说明
+>
+>- 每个池支持 2～256 个成员。主机名可以重复，但主机名与 Socket ID 的组合必须唯一。解析后的 slot ID 与 Socket ID 组合也必须唯一。
+>- 默认按成员数均分总容量，忽略各成员的 `size`。设置 `UBSM_FLAG_MULTINODE_CUSTOM_SIZE` 后按成员指定容量。
+>- 每个成员的请求大小必须为 4 MiB 的正整数倍。UBSE 校验同一节点各 Socket 的合计容量。映射长度必须等于各成员实际分配大小之和。
+>- 下标为0的成员使用池基础名称，其余成员在基础名称后追加四位十六进制后缀。后缀前两位表示`provider_count - 1`，后两位表示成员下标。例如，四成员共享内存池`pool`的成员名称分别为`pool`、`pool0301`、`pool0302`和`pool0303`。
+>- 共享内存池的映射和删除操作应使用对应的多提供节点接口，并传入池基础名称。
+
+同一 ubsmd 内，多节点池 create/delete 与 map/unmap 共用服务端互斥锁，锁覆盖成员发现、创建/删除及失败补偿，避免删除正在创建中的池成员。该锁仅在当前 daemon 内生效，不保证跨 daemon 的分布式事务或整池操作的原子性。
+
+**接口格式**
+
+```C++
+int ubsmem_shmem_allocate_with_multi_provider_v2(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                             const ubs_mem_providers_v2_t *providers);
+```
+
+**参数说明**
+
+|参数名|数据类型|参数类型|描述|
+|--|--|--|--|
+|name|const char *|入参|非空且全局唯一的共享内存池基础名称，有效长度为1～43字节，不包括“\0”。字符规则与普通共享内存名称相同，须为成员后缀预留四字节。|
 |size|size_t|入参|共享内存池的请求总大小，单位为字节。均分模式下必须能被`provider_count`整除，且每个成员的大小为4 MiB的整数倍；自定义模式下必须等于有效`providers[i].size`项之和。|
 |mode|mode_t|入参|各池成员的Unix读写权限位，用于控制映射访问权限。|
 |flags|uint64_t|入参|共享内存创建标志，标志含义及组合规则参见[表1 共享内存的flags](#table005)和[表2 共享内存的flags可组合关系](#table006)。不支持`UBSM_FLAG_WITH_LOCK`；支持设置`UBSM_FLAG_MULTINODE_CUSTOM_SIZE`，以指定各成员的分配大小。该自定义标志不适用于普通及单提供节点创建接口。|
-|providers|const ubs_mem_providers_t *|入参|非空的成员集合，定义及字段含义如下。|
+|providers|const ubs_mem_providers_v2_t *|入参|非空的成员集合，定义及字段含义如下。|
 
 数据结构说明：
 
@@ -489,7 +553,7 @@ typedef struct {
     uint32_t provider_count;
     ubs_mem_shmem_provider_t providers[MAX_MULTINODE_PROVIDER_NUM];
     const ubs_mem_shmem_region_t *region;
-} ubs_mem_providers_t;
+} ubs_mem_providers_v2_t;
 ```
 
 |字段名|描述|
@@ -504,7 +568,7 @@ typedef struct {
 
 **映射范围**
 
-请将 `ubs_mem_providers_t` 初始化为零，再填写成员及可选的 `region`。同一主机的多个 Socket 只需在名单中登记一次。所有提供主机都必须在名单内，创建主机可以不在名单内。创建成功后范围固定，顺序映射和交织映射均受此限制，原有 Unix 权限检查仍然生效。
+请将 `ubs_mem_providers_v2_t` 初始化为零，再填写成员及可选的 `region`。同一主机的多个 Socket 只需在名单中登记一次。所有提供主机都必须在名单内，创建主机可以不在名单内。创建成功后范围固定，顺序映射和交织映射均受此限制，原有 Unix 权限检查仍然生效。
 
 - 提供者列表或映射名单中的主机名若在拓扑中对应多个 Slot ID，创建返回 `UBSM_ERR_PARAM_INVALID`。未使用的同名主机不影响创建。
 - 显式空名单、超过 256 项、重复主机或遗漏提供节点时返回 `UBSM_ERR_PARAM_INVALID`。主机不存在时返回 `UBSM_ERR_NOT_FOUND`。
@@ -520,7 +584,7 @@ const ubs_mem_shmem_region_t region = {
     .node_count = 3,
     .host_names = {"nodeA", "nodeB", "nodeC"},
 };
-ubs_mem_providers_t providers = {
+ubs_mem_providers_v2_t providers = {
     .provider_count = 4,
     .providers = {
         {"nodeA", 0, 4ULL << 30},
@@ -530,11 +594,13 @@ ubs_mem_providers_t providers = {
     },
     .region = &region,
 };
-int ret = ubsmem_shmem_allocate_with_multi_provider(
+int ret = ubsmem_shmem_allocate_with_multi_provider_v2(
     "pool", 32ULL << 30, 0660, UBSM_FLAG_MULTINODE_CUSTOM_SIZE, &providers);
 ```
 
-**升级说明**　函数签名保持不变。`ubs_mem_providers_t` 的内存布局和创建请求的 IPC 格式已变更。应用需按新字段重新编译，并同步升级 SDK 和 ubsmd。
+**升级说明**
+
+使用原版 V1 接口的应用可继续使用原有二进制。使用 V2 时，请改用 `ubs_mem_providers_v2_t` 和 `ubsmem_shmem_allocate_with_multi_provider_v2` 并重新编译。两个入口共用新版创建请求，SDK 和 ubsmd 须配套升级。两种方式创建的池均使用现有的导入、映射、释放和删除接口。
 
 **返回值**
 

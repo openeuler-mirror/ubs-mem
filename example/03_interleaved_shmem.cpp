@@ -29,7 +29,7 @@ constexpr size_t PROVIDER_SIZE = 128UL * 1024 * 1024;
 constexpr size_t INTERLEAVE_SIZE = 4UL * 1024 * 1024;
 constexpr size_t MEMBER_SUFFIX_LENGTH = 4;
 
-bool ParseProviders(int argc, char *argv[], ubs_mem_providers_t &providers, ubs_mem_shmem_region_t &region)
+bool ParseProviders(int argc, char *argv[], ubs_mem_providers_v2_t &providers, ubs_mem_shmem_region_t &region)
 {
     while (argc >= 3 && std::strcmp(argv[1], "--region") == 0) {
         const auto length = std::strlen(argv[2]);
@@ -75,7 +75,7 @@ bool ParseProviders(int argc, char *argv[], ubs_mem_providers_t &providers, ubs_
     return true;
 }
 
-bool ShowInterleavedMapping(void *address, size_t size, const ubs_mem_providers_t &providers)
+bool ShowInterleavedMapping(void *address, size_t size, const ubs_mem_providers_v2_t &providers)
 {
     auto *bytes = static_cast<unsigned char *>(address);
     for (size_t offset = 0; offset < size; offset += INTERLEAVE_SIZE) {
@@ -98,7 +98,7 @@ bool ShowInterleavedMapping(void *address, size_t size, const ubs_mem_providers_
     return true;
 }
 
-bool AccessInterleavedMapping(const char *name, void *address, size_t size, const ubs_mem_providers_t &providers)
+bool AccessInterleavedMapping(const char *name, void *address, size_t size, const ubs_mem_providers_v2_t &providers)
 {
     auto ret = ubsmem_shmem_set_ownership(name, address, size, PROT_READ | PROT_WRITE);
     if (ret != UBSM_OK) {
@@ -135,7 +135,7 @@ int CleanupPool(const char *name, void *address, size_t size, bool verified)
     return verified ? 0 : 1;
 }
 
-int RunExample(const ubs_mem_providers_t &providers)
+int RunExample(const ubs_mem_providers_v2_t &providers)
 {
     char name[MAX_SHM_NAME_LENGTH]{};
     const auto timestamp =
@@ -149,7 +149,7 @@ int RunExample(const ubs_mem_providers_t &providers)
     }
     const auto size = static_cast<size_t>(providers.provider_count) * PROVIDER_SIZE;
     // No CUSTOM_SIZE flag: the SDK divides size equally in member order.
-    auto ret = ubsmem_shmem_allocate_with_multi_provider(name, size, S_IRUSR | S_IWUSR, UBSM_FLAG_CACHE, &providers);
+    auto ret = ubsmem_shmem_allocate_with_multi_provider_v2(name, size, S_IRUSR | S_IWUSR, UBSM_FLAG_CACHE, &providers);
     if (ret != UBSM_OK) {
         std::fprintf(stderr, "Allocate pool failed: name=%s, size=%zu, ret=%d\n", name, size, ret);
         return 1;
@@ -172,7 +172,7 @@ int RunExample(const ubs_mem_providers_t &providers)
 
 int main(int argc, char *argv[])
 {
-    ubs_mem_providers_t providers{};
+    ubs_mem_providers_v2_t providers{};
     ubs_mem_shmem_region_t region{};
     if (!ParseProviders(argc, argv, providers, region)) {
         std::fprintf(stderr,
