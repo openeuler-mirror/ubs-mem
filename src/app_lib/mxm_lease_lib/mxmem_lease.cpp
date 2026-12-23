@@ -141,7 +141,7 @@ SHMEM_API int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_lo
 }
 
 SHMEM_API int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers, size_t size,
-                                                       uint64_t flags, void **local_ptr)
+                                                      uint64_t flags, void **local_ptr)
 {
     return GetErrCode(RunSdkOperation(__func__, [&]() -> uint32_t {
         if (providers == nullptr || local_ptr == nullptr) {

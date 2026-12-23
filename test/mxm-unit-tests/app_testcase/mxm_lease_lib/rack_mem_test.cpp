@@ -8,8 +8,8 @@
 #include <mockcpp/mockcpp.hpp>
 #include <stdexcept>
 
-#include "RackMem.h"
 #include "ubs_mem.h"
+#include "RackMem.h"
 #include "ipc_command.h"
 #include "rack_mem_fd_map.h"
 
@@ -708,12 +708,17 @@ TEST_F(RackMemTestSuite, MultiLeaseMappingExceptionKeepsFailedRollbackForRetry)
 TEST_F(RackMemTestSuite, MultiLeaseRetriesFailedRollbackBeforeNextAllocation)
 {
     auto providers = TestLocations();
-    MOCKER(IpcCommand::AppMallocMulti).expects(exactly(2)).will(invoke(MockLeaseParts))
+    MOCKER(IpcCommand::AppMallocMulti)
+        .expects(exactly(2))
+        .will(invoke(MockLeaseParts))
         .then(returnValue(static_cast<uint32_t>(MXM_ERR_UBSE_INNER)));
     MOCKER(ObmmOpenInternal).stubs().will(returnValue(-1));
     MOCKER(IpcCommand::AppFreeMemory).expects(once()).with(any(), eq(std::string("M0")), any()).will(returnValue(0U));
-    MOCKER(IpcCommand::AppFreeMemory).expects(exactly(2)).with(any(), eq(std::string("M1")), any())
-        .will(returnValue(static_cast<uint32_t>(MXM_ERR_IPC_SYNC_CALL))).then(returnValue(0U));
+    MOCKER(IpcCommand::AppFreeMemory)
+        .expects(exactly(2))
+        .with(any(), eq(std::string("M1")), any())
+        .will(returnValue(static_cast<uint32_t>(MXM_ERR_IPC_SYNC_CALL)))
+        .then(returnValue(0U));
     void *ptr = nullptr;
     EXPECT_NE(UBSM_OK, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));
     EXPECT_EQ(UBSM_ERR_UBSE, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));

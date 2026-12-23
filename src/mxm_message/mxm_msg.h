@@ -966,7 +966,7 @@ struct MultiNodeShmCreateRequest : MsgBase {
           socketIds_(socketIds),
           hostNames_(hostNames),
           hostSizes_(hostSizes),
-          regionHosts_(regionHosts){};
+          regionHosts_(regionHosts) {};
 
     int32_t Serialize(NetMsgPacker &packer) const override
     {

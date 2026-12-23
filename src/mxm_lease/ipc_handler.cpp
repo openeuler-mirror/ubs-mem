@@ -11,17 +11,17 @@
  */
 #include "ipc_handler.h"
 #include <securec.h>
+#include <sys/types.h>
+#include <unistd.h>
 #include <atomic>
 #include <chrono>
 #include <future>
-#include <sys/types.h>
-#include <unistd.h>
 #include "mls_manager.h"
 #include "rack_mem_functions.h"
 #include "record_store_def.h"
+#include "ubs_error.h"
 #include "ubs_mem_monitor.h"
 #include "ubse_mem_adapter.h"
-#include "ubs_error.h"
 #include "ubsm_ptracer.h"
 
 namespace ock::lease::service {
@@ -296,8 +296,7 @@ static int BorrowMemoryWithLender(const AppMallocMemoryWithLocRequest &request, 
     return MXM_OK;
 }
 
-static int BorrowMultiLease(const MultiLeaseRequest &request, MultiLeaseResponse &response,
-                            const MxmComUdsInfo &caller)
+static int BorrowMultiLease(const MultiLeaseRequest &request, MultiLeaseResponse &response, const MxmComUdsInfo &caller)
 {
     auto ret = request.Validate();
     if (ret != MXM_OK) {
@@ -322,8 +321,8 @@ static int BorrowMultiLease(const MultiLeaseRequest &request, MultiLeaseResponse
     LeaseAllocation allocations[MAX_LEASE_PROVIDER_NUM];
     std::vector<std::future<int>> jobs;
     try {
-        const auto group = "M" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                           "_" + std::to_string(sequence++) + "_";
+        const auto group = "M" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+                           std::to_string(sequence++) + "_";
         for (uint32_t i = 0; i < count; ++i) {
             allocations[i].name = group + std::to_string(i);
         }

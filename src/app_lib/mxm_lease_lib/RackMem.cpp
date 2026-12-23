@@ -12,9 +12,9 @@
 
 #include "RackMem.h"
 #include <numaif.h>
-#include <list>
 #include <securec.h>
 #include <sys/mman.h>
+#include <list>
 #include "ubs_mem_def.h"
 #include "BorrowAppMetaMgr.h"
 #include "ipc_command.h"
@@ -279,8 +279,8 @@ static uint32_t MapLeasePart(void *base, size_t length, const AppMallocMemoryRes
     return MXM_OK;
 }
 
-static uint32_t MapLeasePool(const MultiLeaseRequest &request, const MultiLeaseResponse &response,
-                             void *base, AppBorrowMetaDesc &desc)
+static uint32_t MapLeasePool(const MultiLeaseRequest &request, const MultiLeaseResponse &response, void *base,
+                             AppBorrowMetaDesc &desc)
 {
     if (response.members.size() != request.providers.provider_count) {
         DBG_LOGERROR("Lease member count mismatch, expected=" << request.providers.provider_count

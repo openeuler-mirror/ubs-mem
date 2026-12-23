@@ -377,7 +377,7 @@ SHMEM_API int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_lo
  * @return UBSM_OK on success, otherwise an error code. No substitute providers or partial allocations are returned.
  */
 SHMEM_API int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers, size_t size,
-                                                       uint64_t flags, void **local_ptr);
+                                                      uint64_t flags, void **local_ptr);
 
 /**
  * @brief Release leased memory.
