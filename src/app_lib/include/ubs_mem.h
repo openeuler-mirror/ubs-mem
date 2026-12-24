@@ -218,8 +218,8 @@ SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name);
  * To map shared memory into an owned reservation, use MAP_FIXED within the reserved range. Release shared-memory
  * mappings with ubsmem_shmem_unmap() and unused portions of the reservation with munmap().
  *
- * @param addr [in] Page-aligned base address, or NULL to use 0x200000000000.
- * @param length [in] Positive reservation length in bytes, aligned to the system page size.
+ * @param addr [in] Base aligned to both 4 KiB and the system page size, or NULL to use 0x200000000000.
+ * @param length [in] Positive, page-aligned reservation length in bytes, up to and including 128 TiB.
  * @param local_ptr [out] Receives the fixed base address on success.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */

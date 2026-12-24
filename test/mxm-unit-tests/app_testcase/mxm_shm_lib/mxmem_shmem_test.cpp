@@ -482,12 +482,38 @@ TEST_F(UbsmemShmemReserveGvaTest, ReservesAtCallerAddress)
     EXPECT_EQ(address, base);
 }
 
+TEST_F(UbsmemShmemReserveGvaTest, AcceptsMaximumReservationLength)
+{
+    constexpr size_t maxLength = 128ULL << 40;
+    auto *base = reinterpret_cast<void *>(0x200000000000ULL);
+    MOCKER(SystemAdapter::MemoryMap)
+        .expects(once())
+        .with(eq(base), eq(maxLength), eq(PROT_NONE), eq(MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE), eq(-1),
+              eq(static_cast<off_t>(0)))
+        .will(returnValue(base));
+    void *address = nullptr;
+    EXPECT_EQ(UBSM_OK, ubsmem_shmem_reserve_gva(nullptr, maxLength, &address));
+    EXPECT_EQ(base, address);
+}
+
+TEST_F(UbsmemShmemReserveGvaTest, RejectsOversizedReservationBeforeMmap)
+{
+    MOCKER(SystemAdapter::MemoryMap).expects(never());
+    void *address = nullptr;
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, ubsmem_shmem_reserve_gva(nullptr, (128ULL << 40) + PAGE_SIZE, &address));
+    EXPECT_EQ(nullptr, address);
+}
+
 TEST_F(UbsmemShmemReserveGvaTest, RejectsUnalignedOrOverflowingAddress)
 {
     MOCKER(SystemAdapter::MemoryMap).expects(never());
     auto *unaligned = reinterpret_cast<void *>(0x210000000001ULL);
     auto *lastPage = reinterpret_cast<void *>(std::numeric_limits<uintptr_t>::max() - (PAGE_SIZE - 1));
     void *address = nullptr;
+    if (PAGE_SIZE > FOUR_KB) {
+        auto *only4KAligned = reinterpret_cast<void *>(0x210000000000ULL + FOUR_KB);
+        EXPECT_EQ(ubsmem_shmem_reserve_gva(only4KAligned, PAGE_SIZE, &address), UBSM_ERR_PARAM_INVALID);
+    }
     EXPECT_EQ(ubsmem_shmem_reserve_gva(unaligned, PAGE_SIZE, &address), UBSM_ERR_PARAM_INVALID);
     EXPECT_EQ(ubsmem_shmem_reserve_gva(lastPage, PAGE_SIZE, &address), UBSM_ERR_PARAM_INVALID);
     EXPECT_EQ(address, nullptr);

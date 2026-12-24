@@ -516,8 +516,10 @@ SHMEM_API int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, c
 SHMEM_API int ubsmem_shmem_reserve_gva(void *addr, size_t length, void **local_ptr)
 {
     constexpr uintptr_t DEFAULT_GVA_BASE = 0x200000000000ULL;
+    constexpr size_t MAX_GVA_LENGTH = 128ULL << 40; // 128 TiB per reservation
     const auto baseValue = addr == nullptr ? DEFAULT_GVA_BASE : reinterpret_cast<uintptr_t>(addr);
-    if (local_ptr == nullptr || length == 0 || length % PAGE_SIZE != 0 || baseValue % PAGE_SIZE != 0 ||
+    if (local_ptr == nullptr || length == 0 || length > MAX_GVA_LENGTH || length % PAGE_SIZE != 0 ||
+        baseValue % FOUR_KB != 0 || baseValue % PAGE_SIZE != 0 ||
         length > std::numeric_limits<uintptr_t>::max() - baseValue) {
         DBG_LOGERROR("Invalid GVA reservation parameters, address=" << addr << ", length=" << length);
         return UBSM_ERR_PARAM_INVALID;
