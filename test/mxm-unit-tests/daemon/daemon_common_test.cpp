@@ -40,9 +40,10 @@ TEST(daemon_common, configuration)
     auto ret = sprintf_s(confPath, sizeof(confPath), "%s/config/ubsmd.conf\0", DaemonTestCommon::CWD().c_str());
     EXPECT_GE(ret, 0);
     auto conf = Configuration::GetInstance(confPath);
-    EXPECT_NE(conf, nullptr);
-    EXPECT_EQ(conf->Initialized(), true);
     DaemonTestCommon::DeleteConf();
+    ASSERT_NE(conf, nullptr);
+    EXPECT_TRUE(conf->Initialized());
+    EXPECT_EQ(conf->GetString(ConfConstant::MXMD_SERVER_CLOS_ENABLE.first), "on");
 
     int v1 = conf->GetInt("ubsm.server.log.rotation.file.size");
     EXPECT_EQ(v1, 200);
