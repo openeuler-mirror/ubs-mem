@@ -513,6 +513,34 @@ SHMEM_API int ubsmem_shmem_map(void *addr, size_t length, int prot, int flags, c
     return GetErrCode(ret);
 }
 
+SHMEM_API int ubsmem_shmem_reserve_gva(size_t length, void **local_ptr)
+{
+    constexpr uintptr_t gvaBase = 0x200000000000ULL;
+    if (local_ptr == nullptr || length == 0 || length % PAGE_SIZE != 0 ||
+        length > std::numeric_limits<uintptr_t>::max() - gvaBase) {
+        DBG_LOGERROR("Invalid GVA reservation parameters, length=" << length);
+        return UBSM_ERR_PARAM_INVALID;
+    }
+
+    auto *base = reinterpret_cast<void *>(gvaBase);
+    auto *address = ock::ubsm::SystemAdapter::MemoryMap(base, length, PROT_NONE,
+                                                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (address == MAP_FAILED) {
+        const auto error = errno;
+        DBG_LOGERROR("Reserving GVA failed, base=" << base << ", length=" << length << ", errno=" << error);
+        return error == EEXIST ? UBSM_ERR_ALREADY_EXIST : UBSM_ERR_MEMORY;
+    }
+    if (address != base) {
+        DBG_LOGERROR("GVA reservation returned a different address, requested=" << base << ", actual=" << address);
+        if (ock::ubsm::SystemAdapter::MemoryUnMap(address, length) != 0) {
+            DBG_LOGERROR("Releasing unexpected GVA reservation failed, address=" << address << ", errno=" << errno);
+        }
+        return UBSM_ERR_NOT_SUPPORTED;
+    }
+    *local_ptr = address;
+    return UBSM_OK;
+}
+
 uint32_t ubsmem_shmem_unmap_impl(void *local_ptr, size_t length)
 {
     if (local_ptr == nullptr) {

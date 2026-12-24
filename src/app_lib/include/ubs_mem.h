@@ -211,6 +211,20 @@ SHMEM_API int ubsmem_shmem_allocate_with_multi_provider_v2(const char *name, siz
 SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name);
 
 /**
+ * @brief Reserve virtual address space starting at 0x200000000000 in the calling process.
+ *
+ * Participating processes can reserve the same range independently. The reservation has no access permissions and
+ * fails with UBSM_ERR_ALREADY_EXIST if any part overlaps an existing mapping. It does not require SDK initialization.
+ * To map shared memory into an owned reservation, use MAP_FIXED within the reserved range. Release shared-memory
+ * mappings with ubsmem_shmem_unmap() and unused portions of the reservation with munmap().
+ *
+ * @param length [in] Positive reservation length in bytes, aligned to the system page size.
+ * @param local_ptr [out] Receives the fixed base address on success.
+ * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
+ */
+SHMEM_API int ubsmem_shmem_reserve_gva(size_t length, void **local_ptr);
+
+/**
  * @brief Map a multi-node shared-memory pool into the current process without interleaving its members.
  *
  * Only whole-pool mappings are supported. Members are placed consecutively in the member order used at creation,
