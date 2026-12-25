@@ -1,0 +1,13 @@
+--- a/include/mockcpp/ChainableMockMethod.h
++++ b/include/mockcpp/ChainableMockMethod.h
+@@ -21,2 +21,3 @@
++#include <new>
+ #include <mockcpp/mockcpp.h>
+ #include <mockcpp/types/Any.h>
+@@ -65,2 +66,6 @@
+         }
++        catch(const std::bad_alloc&)
++        {
++           throw;
++        }
+         catch(std::exception& ex)

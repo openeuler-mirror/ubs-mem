@@ -13,9 +13,13 @@
 #ifndef __UBSM_SHMEM_DEF_H__
 #define __UBSM_SHMEM_DEF_H__
 
+#ifndef __cplusplus
+#include <stdbool.h>
+#endif
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,8 +31,12 @@ extern "C" {
 
 /** Maximum number of hosts returned in cluster statistics. */
 #define MAX_HOST_NUM 16
-/** Maximum number of providers in a multi-node shared-memory pool. */
+/** Maximum number of hosts in the provider topology. */
 #define MAX_MULTINODE_HOST_NUM 256
+/** Maximum number of distinct host/socket pairs per shared-memory pool. */
+#define MAX_MULTINODE_PROVIDER_NUM 256
+/** Public region capacity. The installed UBSE may support fewer explicitly selected hosts. */
+#define MAX_SHMEM_REGION_NODE_NUM 256
 /** Maximum number of NUMA nodes returned for one host. */
 #define MAX_NUMA_NUM 32
 /** Size of the reserved extension area in ubsmem_numa_mem_t. */
@@ -76,7 +84,7 @@ extern "C" {
 #define UBSM_FLAG_MMAP_HUGETLB_PMD 0x20UL
 /** Present leased memory as a remote NUMA node; valid only for lease allocation APIs. */
 #define UBSM_FLAG_MALLOC_WITH_NUMA 0x40UL
-/** Use host_sizes[] to specify each provider's size; valid only for multi-node pool allocation. */
+/** Use host_sizes[i] (V1) or providers[i].size (V2) for per-member pool sizes. */
 #define UBSM_FLAG_MULTINODE_CUSTOM_SIZE 0x80UL
 /** Constant representing 4 KB. */
 #define FOUR_KB 4096
@@ -289,6 +297,19 @@ typedef struct {
     uint32_t port_id;
 } ubs_mem_location_t;
 
+/** Maximum number of remote locations in one private lease. */
+#define MAX_LEASE_PROVIDER_NUM 16
+
+typedef struct {
+    ubs_mem_location_t location;
+    size_t size; /**< Bytes from this location when UBSM_FLAG_MULTINODE_CUSTOM_SIZE is set. */
+} ubs_mem_lease_provider_t;
+
+typedef struct {
+    uint32_t provider_count;
+    ubs_mem_lease_provider_t providers[MAX_LEASE_PROVIDER_NUM];
+} ubs_mem_lease_providers_t;
+
 /** Provider selector for ubsmem_shmem_allocate_with_provider(). */
 typedef struct {
     /** Required null-terminated provider host name. */
@@ -312,6 +333,26 @@ typedef struct {
     /** Per-provider sizes; used only when UBSM_FLAG_MULTINODE_CUSTOM_SIZE is specified. */
     size_t host_sizes[MAX_MULTINODE_HOST_NUM];
 } ubs_mem_providers_t;
+
+/** One distinct host/socket pair in a shared-memory pool. */
+typedef struct {
+    char host_name[MAX_HOST_NAME_DESC_LENGTH];
+    uint32_t socket_id; /* Required; UINT32_MAX is invalid. */
+    size_t size;        /* Bytes, used only with UBSM_FLAG_MULTINODE_CUSTOM_SIZE. */
+} ubs_mem_shmem_provider_t;
+
+/** Physical hosts allowed to map every member of a shared-memory pool. */
+typedef struct {
+    uint32_t node_count;
+    char host_names[MAX_SHMEM_REGION_NODE_NUM][MAX_HOST_NAME_DESC_LENGTH];
+} ubs_mem_shmem_region_t;
+
+typedef struct {
+    uint32_t provider_count; /* Number of active members, from 2 to MAX_MULTINODE_PROVIDER_NUM. */
+    ubs_mem_shmem_provider_t providers[MAX_MULTINODE_PROVIDER_NUM];
+    /** NULL selects the entire cluster. Valid only for the duration of the allocation call. */
+    const ubs_mem_shmem_region_t *region;
+} ubs_mem_providers_v2_t;
 
 #ifdef __cplusplus
 }

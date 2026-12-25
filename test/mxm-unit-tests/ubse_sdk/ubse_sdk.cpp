@@ -705,6 +705,10 @@ int32_t ubs_mem_numa_create_with_lender(const char *name, const ubs_mem_lender_t
         return UBS_ENGINE_ERR_OUT_OF_RANGE;
     }
 
+    if (strcmp(name, "lease_numa_engine_timeout") == 0) {
+        return UBS_ENGINE_ERR_TIMEOUT;
+    }
+
     if (lender->lender_size == 0) {
         // size 为0，构造超时场景
         return UBS_ERR_TIMED_OUT;

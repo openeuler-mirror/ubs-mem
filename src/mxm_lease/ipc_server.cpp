@@ -55,6 +55,9 @@ const std::unordered_map<int, HcomServiceHandle> &IpcServer::GetIpcCallbackTable
     callBackMap[IPC_MALLOC_MEMORY_LOC] = {[](const MxmComUdsInfo &udsInfo, const MsgBase *req, MsgBase *rsp) {
         GetInstance().MsgHandle(udsInfo, IPC_MALLOC_MEMORY_LOC, req, rsp, execMap.at(IPC_MALLOC_MEMORY_LOC));
     }};
+    callBackMap[IPC_MALLOC_MEMORY_MULTI] = {[](const MxmComUdsInfo &info, const MsgBase *req, MsgBase *rsp) {
+        GetInstance().MsgHandle(info, IPC_MALLOC_MEMORY_MULTI, req, rsp, execMap.at(IPC_MALLOC_MEMORY_MULTI));
+    }};
     callBackMap[IPC_CHECK_MEMORY_LEASE] = {[](const MxmComUdsInfo &udsInfo, const MsgBase *req, MsgBase *rsp) {
         GetInstance().MsgHandle(udsInfo, IPC_CHECK_MEMORY_LEASE, req, rsp, execMap.at(IPC_CHECK_MEMORY_LEASE));
     }};
@@ -94,6 +97,7 @@ uint32_t IpcServer::InitExecMap()
 {
     DBG_LOGINFO("start init exec map");
     execMap.emplace(IPC_MALLOC_MEMORY, MxmServerMsgHandle::AppMallocMemory);
+    execMap.emplace(IPC_MALLOC_MEMORY_MULTI, MxmServerMsgHandle::AppMallocMulti);
     execMap.emplace(IPC_MALLOC_MEMORY_LOC, MxmServerMsgHandle::AppMallocMemoryWithLoc);
     execMap.emplace(IPC_CHECK_MEMORY_LEASE, MxmServerMsgHandle::AppCheckMemoryLease);
     execMap.emplace(IPC_FREE_RACKMEM, MxmServerMsgHandle::AppFreeMemory);

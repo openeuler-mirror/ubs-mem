@@ -13,6 +13,7 @@
 #define UBSE_MEM_ADAPTER_H
 
 #include <sys/types.h>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -140,9 +141,10 @@ struct MultiNodeShmCreateParam {
     uint64_t size{};
     mode_t mode{};
     uint64_t flags{};
-    uint32_t socketId{};
+    std::vector<uint32_t> socketIds;
     std::vector<std::string> hostNames;
     std::vector<uint64_t> hostSizes;
+    std::vector<std::string> regionHosts;
     ubsm::AppContext appContext{};
 };
 
@@ -236,6 +238,7 @@ public:
     static int GetLocalNodeId(uint32_t &nid);
     static int EnsureGetLocalNodeId(uint32_t &nid);
     static uint64_t GenerateCreateSeqNo(uint32_t slotId);
+    static void SetClosTopologyEnabled(bool enabled);
 
     static int CreateMultiNodeShmPool(const MultiNodeShmCreateParam &param);
     // Querying only validates the member layout; callers check operation-specific permissions separately.
@@ -249,6 +252,7 @@ private:
     static void ResetLibUbseDl();
     static int32_t PopulateHostNameMap(SHMRegions &regions);
     static int32_t InitializeRegionList(SHMRegions &regions);
+    static int32_t InitializeClosRegionList(SHMRegions &regions);
     static uint32_t GetSocketIdWithNumaNode(int numaNode, uint32_t *socketId);
     static int ShmCreateWithAffinity(const CreateShmParam &param, const ubs_mem_nodes_t &region,
                                      const uint64_t ubseFlags, const uint8_t *usrInfo, uint64_t createSeqNo);
@@ -257,11 +261,14 @@ private:
     static int GetSlotIdFromHostName(const std::string &hostName, uint32_t *slotId);
     static bool ValidateMultiNodeShmParam(const MultiNodeShmCreateParam &param);
     static bool ValidateMultiNodeShmSizes(const MultiNodeShmCreateParam &param);
-    static int GetMultiNodeShmNodeIds(const std::vector<std::string> &hostNames, std::vector<uint32_t> &nodeIds);
-    static int CreateMultiNodeShmMembers(const MultiNodeShmCreateParam &param, const std::vector<uint32_t> &nodeIds);
+    static int GetMultiNodeShmNodeIds(const MultiNodeShmCreateParam &param, std::vector<uint32_t> &nodeIds,
+                                      ubs_mem_nodes_t &region);
+    static int CreateMultiNodeShmMembers(const MultiNodeShmCreateParam &param, const std::vector<uint32_t> &nodeIds,
+                                         const ubs_mem_nodes_t *region);
     static std::string GenerateMultiNodeShmName(const std::string &name, uint8_t encodedNodeCount, uint8_t index);
     static int CreateMultiNodeShmOnNode(const MultiNodeShmCreateParam &param, const std::string &name, uint64_t size,
-                                        uint32_t nodeId, uint64_t &seqNo);
+                                        uint32_t nodeId, uint32_t socketId, const ubs_mem_nodes_t *region,
+                                        uint64_t &seqNo);
     static void RollbackMultiNodeShm(const std::vector<std::pair<std::string, uint64_t>> &members,
                                      const ubsm::AppContext &context);
     static bool ParseMultiNodeShmName(const std::string &poolName, const std::string &childName,
@@ -293,6 +300,7 @@ private:
     static bool initialized_;
     static std::unordered_map<std::string, uint32_t> hostnameMapping_;
     static std::atomic<uint32_t> nodeId_;
+    static std::atomic<bool> closTopologyEnabled_;
     static uint64_t ubFeature_;
     static bool ubFeatureLoaded_;
     static bool ubFeatureValid_;

@@ -86,15 +86,17 @@ uint32_t ShmIpcCommand::IpcCallShmCreateWithProvider(const std::string &hostName
 }
 
 uint32_t ShmIpcCommand::IpcCallShmCreateMultiNodePool(const std::string &name, uint64_t size, mode_t mode,
-                                                      uint64_t flags, uint32_t socketId,
+                                                      uint64_t flags, const std::vector<uint32_t> &socketIds,
                                                       const std::vector<std::string> &hostNames,
-                                                      const std::vector<uint64_t> &hostSizes)
+                                                      const std::vector<uint64_t> &hostSizes,
+                                                      const std::vector<std::string> &regionHosts)
 {
     DBG_LOGINFO("Create multi-node shared memory start to construct the IPC message, name=" << name);
     std::shared_ptr<MultiNodeShmCreateRequest> request;
     std::shared_ptr<CommonResponse> response;
     try {
-        request = std::make_shared<MultiNodeShmCreateRequest>(name, size, mode, flags, socketId, hostNames, hostSizes);
+        request = std::make_shared<MultiNodeShmCreateRequest>(name, size, mode, flags, socketIds, hostNames, hostSizes,
+                                                              regionHosts);
         response = std::make_shared<CommonResponse>();
     } catch (const std::exception &e) {
         DBG_LOGERROR("Allocate multi-node create IPC message failed, name=" << name << ", reason=" << e.what());

@@ -1579,9 +1579,12 @@ std::mutex multiNodeMappingMutex;
 static int ProcessMultiNodeShmCreateRequest(const MultiNodeShmCreateRequest &request, CommonResponse &response,
                                             const MxmComUdsInfo &udsInfo)
 {
-    if (request.socketId_ == UINT32_MAX) {
-        DBG_LOGERROR("Multi-node shared memory requires an explicit socket plane, name="
-                     << request.name_ << ", socketId=" << request.socketId_);
+    if (request.regionHosts_.size() > MAX_SHMEM_REGION_NODE_NUM ||
+        request.socketIds_.size() != request.hostNames_.size() ||
+        std::find(request.socketIds_.begin(), request.socketIds_.end(), UINT32_MAX) != request.socketIds_.end()) {
+        DBG_LOGERROR("Invalid region or socket list for multi-node pool, name="
+                     << request.name_ << ", regionCount=" << request.regionHosts_.size() << ", providerCount="
+                     << request.hostNames_.size() << ", socketCount=" << request.socketIds_.size());
         response.errCode_ = MXM_ERR_PARAM_INVALID;
         return MXM_ERR_PARAM_INVALID;
     }
@@ -1596,9 +1599,10 @@ static int ProcessMultiNodeShmCreateRequest(const MultiNodeShmCreateRequest &req
     param.size = request.size_;
     param.mode = request.mode_;
     param.flags = request.flags_;
-    param.socketId = request.socketId_;
+    param.socketIds = request.socketIds_;
     param.hostNames = request.hostNames_;
     param.hostSizes = request.hostSizes_;
+    param.regionHosts = request.regionHosts_;
     param.appContext.uid = udsInfo.uid;
     param.appContext.gid = udsInfo.gid;
     param.appContext.pid = udsInfo.pid;
@@ -1920,7 +1924,7 @@ int ProcessMultiNodeShmMapRequest(const MultiNodeShmMapRequest &request, MultiNo
                                                                                      << info.pid << ", ret=" << ret);
         return ret;
     }
-    if (members.size() < mxm::MIN_MULTINODE_MEMBER_COUNT || members.size() > MAX_MULTINODE_HOST_NUM ||
+    if (members.size() < mxm::MIN_MULTINODE_MEMBER_COUNT || members.size() > MAX_MULTINODE_PROVIDER_NUM ||
         members.front().name != request.name_) {
         DBG_LOGERROR("Incomplete multi-node shared memory mapping layout, name=" << request.name_);
         return members.size() < mxm::MIN_MULTINODE_MEMBER_COUNT ? MXM_ERR_SHM_POOL_INCOMPLETE :

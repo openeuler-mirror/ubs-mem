@@ -15,11 +15,41 @@
 
 #include <fcntl.h>
 #include <cstddef>
+#include <exception>
+#include <new>
 #include "RmLibObmmExecutor.h"
 #include "log.h"
+#include "rack_mem_err.h"
 #include "rack_mem_libobmm.h"
 
 namespace ock::mxmd {
+
+// Reporting an allocation failure must not itself propagate a logging exception.
+inline void LogSdkException([[maybe_unused]] const char *operation, [[maybe_unused]] const char *reason) noexcept
+{
+    try {
+        DBG_LOGERROR(operation << " failed: " << reason);
+    } catch (...) {
+        // The logger may also be out of memory.
+    }
+}
+
+// Return internal codes so callers can still run rollback before converting to a public error.
+template <typename Operation>
+uint32_t RunSdkOperation(const char *operation, Operation &&run) noexcept
+{
+    try {
+        return run();
+    } catch (const std::bad_alloc &e) {
+        LogSdkException(operation, e.what());
+        return common::MXM_ERR_MALLOC_FAIL;
+    } catch (const std::exception &e) {
+        LogSdkException(operation, e.what());
+    } catch (...) {
+        LogSdkException(operation, "unknown exception");
+    }
+    return common::MXM_ERR_MEMLIB;
+}
 
 constexpr size_t RACK_MEM_PAGE_SIZE = 4 * 1024 * 1024;
 

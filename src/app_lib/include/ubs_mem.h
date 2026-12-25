@@ -172,21 +172,64 @@ SHMEM_API int ubsmem_shmem_allocate_with_multi_provider(const char *name, size_t
                                                         const ubs_mem_providers_t *providers);
 
 /**
+ * @brief Create a shared-memory pool backed by multiple host/socket pairs.
+ *
+ * By default, size is divided equally among all providers. When UBSM_FLAG_MULTINODE_CUSTOM_SIZE is set, each
+ * member uses its own size instead. In that mode, all member sizes must be
+ * positive and 4 MiB aligned, and their sum must equal size.
+ *
+ * The pool members are named by appending four hexadecimal digits to name. The first two digits encode
+ * provider_count - 1 and the last two encode the zero-based provider index. For example, a 16-provider pool named
+ * "name" contains member "name" at index 0 and members "name0f01" through "name0f0f" at indices 1 through 15.
+ *
+ * @param name [in] Globally unique, non-empty pool name. It must leave room for the four-character member suffix.
+ * @param size [in] Total pool size in bytes. Without custom sizes, it must be evenly divisible by provider_count and
+ * each provider's share must be 4 MiB aligned.
+ * @param mode [in] Unix read/write permission bits used to control access to every pool member.
+ * @param flags [in] A valid combination of UBSM_FLAG_* shared-memory creation flags, excluding UBSM_FLAG_WITH_LOCK. Set
+ * UBSM_FLAG_MULTINODE_CUSTOM_SIZE to use providers->providers[i].size.
+ * @param providers [in] Ordered list of 2 to MAX_MULTINODE_PROVIDER_NUM distinct host/socket pairs.
+ * Each host name must be non-empty and null-terminated. Each socket_id must be explicit (not UINT32_MAX).
+ * A single host may supply multiple members on different sockets. Zero-initialize the provider set.
+ * providers->region is NULL for all hosts, or points to a nonempty list of distinct host names including every
+ * provider host. The creator need not be listed. The current UBSE supports up to 16 explicit hosts.
+ * The region is fixed at creation. Mapping also requires the usual Unix permissions.
+ * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
+ */
+SHMEM_API int ubsmem_shmem_allocate_with_multi_provider_v2(const char *name, size_t size, mode_t mode, uint64_t flags,
+                                                           const ubs_mem_providers_v2_t *providers);
+
+/**
  * @brief Delete every member of a named multi-node shared-memory pool.
  *
  * Deletion fails if any member is still in use. The caller supplies the original pool name, not a generated member
  * name.
  *
- * @param name [in] Non-empty pool name passed to ubsmem_shmem_allocate_with_multi_provider().
+ * @param name [in] Non-empty pool name passed to either multi-provider allocation API.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
 SHMEM_API int ubsmem_shmem_deallocate_with_multi_provider(const char *name);
 
 /**
+ * @brief Reserve virtual address space at the requested address in the calling process.
+ *
+ * Participating processes can reserve the same range independently. The reservation has no access permissions and
+ * fails with UBSM_ERR_ALREADY_EXIST if any part overlaps an existing mapping. It does not require SDK initialization.
+ * To map shared memory into an owned reservation, use MAP_FIXED within the reserved range. Release shared-memory
+ * mappings with ubsmem_shmem_unmap() and unused portions of the reservation with munmap().
+ *
+ * @param addr [in] Base aligned to both 4 KiB and the system page size, or NULL to use 0x200000000000.
+ * @param length [in] Positive, page-aligned reservation length in bytes, up to and including 128 TiB.
+ * @param local_ptr [out] Receives the fixed base address on success.
+ * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
+ */
+SHMEM_API int ubsmem_shmem_reserve_gva(void *addr, size_t length, void **local_ptr);
+
+/**
  * @brief Map a multi-node shared-memory pool into the current process without interleaving its members.
  *
- * Only whole-pool mappings are supported. Members are placed consecutively in the host_names order used at creation,
- * using each host's actual allocation size. Release the mapping with ubsmem_shmem_unmap().
+ * Only whole-pool mappings are supported. Members are placed consecutively in the member order used at creation,
+ * using each member's actual allocation size. Release the mapping with ubsmem_shmem_unmap().
  *
  * @note flags accepts mmap-style MAP_* flags, not UBSM_FLAG_* creation flags.
  *
@@ -206,8 +249,8 @@ SHMEM_API int ubsmem_shmem_map_with_multi_provider(void *addr, size_t length, in
  * @brief Map a multi-node shared-memory pool with provider memory interleaved in fixed-size chunks.
  *
  * Only whole-pool mappings are supported. interleave_size must evenly divide each provider's backing size. For an
- * evenly divided pool, this is equivalent to (length / host_count) % interleave_size == 0.
- * Chunks are placed in creation-time host_names order; exhausted providers are skipped when sizes differ.
+ * evenly divided pool, this is equivalent to (length / provider_count) % interleave_size == 0.
+ * Chunks are placed in creation-time member order; exhausted providers are skipped when sizes differ.
  * Chunks may span multiple backing memory IDs. interleave_size must be page aligned (huge-page aligned when enabled).
  * Release the mapping with ubsmem_shmem_unmap().
  *
@@ -366,9 +409,20 @@ SHMEM_API int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_lo
                                                 void **local_ptr);
 
 /**
+ * @brief Lease one contiguous private FD mapping from 2 to MAX_LEASE_PROVIDER_NUM remote locations.
+ * @param providers [in] Ordered locations. Each (slot, socket, NUMA) must be unique. Local slots are unsupported.
+ * @param size [in] Total bytes. Each share must be positive and 4 MiB aligned.
+ * @param flags [in] 0 for equal shares, or UBSM_FLAG_MULTINODE_CUSTOM_SIZE for explicit shares summing to size.
+ * @param local_ptr [out] Receives the base only on success. Release the entire lease with ubsmem_lease_free().
+ * @return UBSM_OK on success, otherwise an error code. No substitute providers or partial allocations are returned.
+ */
+SHMEM_API int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers, size_t size,
+                                                      uint64_t flags, void **local_ptr);
+
+/**
  * @brief Release leased memory.
  *
- * @param local_ptr [in] Exact address returned by ubsmem_lease_malloc() or ubsmem_lease_malloc_with_location().
+ * @param local_ptr [in] Exact base address returned by any ubsmem_lease_malloc* API.
  * @return UBSM_OK on success; otherwise, an error code defined by ubsmshmem_ret_t.
  */
 SHMEM_API int ubsmem_lease_free(void *local_ptr);

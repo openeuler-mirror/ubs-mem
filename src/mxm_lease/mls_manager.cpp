@@ -301,7 +301,8 @@ int32_t MLSManager::PreDeleteUsedMem(const std::string &name)
     }
     DBG_LOGINFO("Delete used mem, name=" << name << ", isEnableLeaseBuffered_="
                                          << mxmd::ConvertBoolToString(isEnableLeaseBuffered_));
-    if (isEnableLeaseBuffered_) {
+    // Explicit multi-location leases must release every member, never enter the region cache.
+    if (isEnableLeaseBuffered_ && name.rfind("M", 0) != 0) {
         auto ret = BufferUsedMemory(pos->second);
         if (ret == 1) {
             usedMemory_.erase(pos);

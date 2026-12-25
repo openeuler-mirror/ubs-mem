@@ -36,11 +36,14 @@ TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeCreateRejectsUnspecifiedPlaneBeforeA
 {
     MOCKER_CPP(&ock::mxm::UbseMemAdapter::CreateMultiNodeShmPool, int (*)(const ock::mxm::MultiNodeShmCreateParam &))
         .expects(never());
-    MultiNodeShmCreateRequest request{"plane_pool", 8UL * 1024 * 1024, 0600, 0, UINT32_MAX, {"node1", "node2"}, {}};
+    MultiNodeShmCreateRequest request{"plane_pool",    8UL * 1024 * 1024,  0600, 0,
+                                      {0, UINT32_MAX}, {"node1", "node2"}, {}};
     CommonResponse response;
     MxmComUdsInfo info{};
     EXPECT_EQ(MxmServerMsgHandle::ShmCreateMultiNodePool(&request, &response, info), MXM_ERR_PARAM_INVALID);
     EXPECT_EQ(response.errCode_, MXM_ERR_PARAM_INVALID);
+    request.socketIds_ = {0};
+    EXPECT_EQ(MxmServerMsgHandle::ShmCreateMultiNodePool(&request, &response, info), MXM_ERR_PARAM_INVALID);
     GlobalMockObject::verify();
 }
 
@@ -127,6 +130,22 @@ static void MockMultiNodeMapDiscovery()
         .expects(once())
         .will(invoke(GetMultiNodeMembersForMap));
     MockMultiNodeMapRecords();
+}
+
+TEST_F(ShmIpcHandlerTestSuite, MultiNodeRegionAttachFailureStopsBeforeReturningMemory)
+{
+    MockMultiNodeMapDiscovery();
+    MOCKER_CPP(&ock::mxm::UbseMemAdapter::ShmAttach,
+               int (*)(const std::string &, const ock::mxm::ubse_user_info_t &, ock::mxm::AttachShmResult &))
+        .expects(once())
+        .will(returnValue(static_cast<int>(MXM_ERR_UBSE_INNER)));
+    MultiNodeShmMapRequest request{"multi_map", 8UL << 20, PROT_READ};
+    MultiNodeShmMapResponse response;
+    MxmComUdsInfo info{1234, 1000, 1000};
+    EXPECT_EQ(MxmServerMsgHandle::ShmMapMultiNodePool(&request, &response, info), MXM_ERR_UBSE_INNER);
+    EXPECT_EQ(response.errCode_, MXM_ERR_UBSE_INNER);
+    EXPECT_TRUE(response.memIds_.empty());
+    GlobalMockObject::verify();
 }
 
 TEST_F(ShmIpcHandlerTestSuite, TestMultiNodeMapSuccess)
@@ -1400,7 +1419,7 @@ TEST_F(ShmIpcHandlerTestSuite, MultiNodePoolCreateAndDeleteCannotInterleaveMembe
             CommonResponse response;
             if (creating) {
                 MultiNodeShmCreateRequest request{
-                    "pool_serialized", 8UL * 1024 * 1024, 0600, 0, 0, {"node1", "node2"}, {}};
+                    "pool_serialized", 8UL * 1024 * 1024, 0600, 0, {0, 1}, {"node1", "node2"}, {}};
                 return MxmServerMsgHandle::ShmCreateMultiNodePool(&request, &response, info);
             }
             MultiNodeShmDeleteRequest request{"pool_serialized"};

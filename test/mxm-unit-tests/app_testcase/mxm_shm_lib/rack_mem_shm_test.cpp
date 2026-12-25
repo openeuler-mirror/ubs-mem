@@ -1431,12 +1431,12 @@ TEST_F(RackMemShmTest, TestUbsMemShmCreateMultiNodePoolSuccess)
 {
     MOCKER(ShmIpcCommand::IpcCallShmCreateMultiNodePool)
         .stubs()
-        .with(any(), any(), any(), any(), any(), any(), any())
+        .with(any(), any(), any(), any(), any(), any(), any(), any())
         .will(returnValue(static_cast<uint32_t>(UBSM_OK)));
 
     const std::vector<std::string> hostNames{"host1", "host2"};
-    const auto result = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(validName, 8UL * 1024 * 1024, 0644,
-                                                                               UBSM_FLAG_CACHE, 0, hostNames, {});
+    const auto result = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(
+        validName, 8UL * 1024 * 1024, 0644, UBSM_FLAG_CACHE, {0, 1}, hostNames, {}, {});
     EXPECT_EQ(result, UBSM_OK);
 }
 
@@ -1444,12 +1444,12 @@ TEST_F(RackMemShmTest, TestUbsMemShmCreateMultiNodePoolFailure)
 {
     MOCKER(ShmIpcCommand::IpcCallShmCreateMultiNodePool)
         .stubs()
-        .with(any(), any(), any(), any(), any(), any(), any())
+        .with(any(), any(), any(), any(), any(), any(), any(), any())
         .will(returnValue(static_cast<uint32_t>(MXM_ERR_UBSE_INNER)));
 
     const std::vector<std::string> hostNames{"host1", "host2"};
-    const auto result = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(validName, 8UL * 1024 * 1024, 0644,
-                                                                               UBSM_FLAG_CACHE, 0, hostNames, {});
+    const auto result = RackMemShm::GetInstance().UbsMemShmCreateMultiNodePool(
+        validName, 8UL * 1024 * 1024, 0644, UBSM_FLAG_CACHE, {0, 1}, hostNames, {}, {});
     EXPECT_EQ(result, MXM_ERR_UBSE_INNER);
 }
 

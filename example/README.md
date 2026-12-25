@@ -115,18 +115,18 @@ segment[3] 0x7f0018000000-0x7f0020000000: pattern=0x04
 
 `03_interleaved_shmem.cpp`只演示交织映射的基本使用流程，不先做普通映射：
 
-1. 根据命令行中的 hostname 顺序创建内存池，每个节点提供 128 MiB，总大小为节点数乘以 128 MiB。
-2. 使用 `UBSM_FLAG_CACHE`（CC，值为 0）创建，不设置自定义大小；所有提供节点均指定 `socket_id = 0`。
+1. 根据命令行中的 成员顺序创建内存池，每个成员提供 128 MiB，总大小为成员数乘以 128 MiB。
+2. 使用 `UBSM_FLAG_CACHE`（CC，值为 0）创建，不设置自定义大小；成员格式为 `hostname[:socket_id]`，省略 socket 时使用 0。
 3. 调用 `ubsmem_shmem_map_interleaved()`，以 4 MiB 粒度、`PROT_READ | PROT_WRITE` 映射整个池。
-4. 获取读写 ownership，遍历交织分段，在每段起始位置写入并读回一个 8 字节标记，输出 host、节点内偏移及
+4. 获取读写 ownership，遍历交织分段，在每段起始位置写入并读回一个 8 字节标记，输出 host、socket、成员内偏移及
    虚拟地址范围；访问结束后释放 ownership。
 5. 使用通用的 `ubsmem_shmem_unmap()` 解除映射，再删除池并释放 SDK 资源。
 
-每个节点大小都能被 4 MiB 整除，满足交织映射要求。以两个节点为例，虚拟地址中的顺序为：
+每个成员大小都能被 4 MiB 整除，满足交织映射要求。以两个节点为例，虚拟地址中的顺序为：
 `host0[0..4MiB)、host1[0..4MiB)、host0[4..8MiB)、host1[4..8MiB)...`。
 输出的 host 对应关系来自接口约定；本例的标记读写不独立验证物理内存来源。
 
-本例固定使用 CC，要求环境支持该模式，并且各提供节点的 socket 0 有足够可用内存。
+本例固定使用 CC，要求环境支持该模式，并且各指定 socket 有足够可用内存。
 访问前调用 `ubsmem_shmem_set_ownership(..., PROT_READ | PROT_WRITE)`，访问后调用
 `ubsmem_shmem_set_ownership(..., PROT_NONE)` 刷新并失效 cache；数据校验失败时也尝试释放 ownership。
 创建使用 `UBSM_FLAG_*`，映射使用 `MAP_SHARED`，两类 flags 不要混用。
@@ -134,8 +134,8 @@ segment[3] 0x7f0018000000-0x7f0020000000: pattern=0x04
 ### 编译与运行
 
 需要支持多提供节点接口的 UBS Memory SDK，以及 UB 硬件、已部署的 UBSE 和 ubsmd；
-权限及环境要求与前面的示例相同。提供 2 到 `MAX_MULTINODE_HOST_NUM`（256）个不同的 hostname，
-每个节点至少有 128 MiB 可用共享内存。
+权限及环境要求与前面的示例相同。提供 2 到 `MAX_MULTINODE_PROVIDER_NUM`（256）个不同的主机与 socket 组合，
+每个成员至少有 128 MiB 可用共享内存。
 
 ```shell
 cmake -S example -B build/examples -DUBSM_ROOT=/path/to/ubs_mem
@@ -143,6 +143,12 @@ cmake --build build/examples --target 03_interleaved_shmem
 
 # 两个节点各提供 128 MiB，总计 256 MiB，交织粒度 4 MiB
 ./build/examples/03_interleaved_shmem 2 provider-0 provider-1
+
+# 两个节点各提供两个 socket，总计 512 MiB
+./build/examples/03_interleaved_shmem 4 provider-0:0 provider-0:1 provider-1:0 provider-1:1
+
+# 仅允许 provider-0 和 reader 映射，执行示例的主机也需在名单内才能完成映射
+./build/examples/03_interleaved_shmem --region provider-0 --region reader 2 provider-0:0 provider-0:1
 
 # 四个节点，总计 512 MiB
 ./build/examples/03_interleaved_shmem 4 provider-0 provider-1 provider-2 provider-3

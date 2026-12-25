@@ -15,6 +15,7 @@
 #include "RackMem.h"
 #include "log.h"
 #include "rack_mem_lib.h"
+#include "rack_mem_lib_common.h"
 #include "ubsm_ptracer.h"
 
 using namespace ock::mxmd;
@@ -139,6 +140,24 @@ SHMEM_API int ubsmem_lease_malloc_with_location(const ubs_mem_location_t *src_lo
     return GetErrCode(ret);
 }
 
+SHMEM_API int ubsmem_lease_malloc_with_multi_provider(const ubs_mem_lease_providers_t *providers, size_t size,
+                                                      uint64_t flags, void **local_ptr)
+{
+    return GetErrCode(RunSdkOperation(__func__, [&]() -> uint32_t {
+        if (providers == nullptr || local_ptr == nullptr) {
+            DBG_LOGERROR("Invalid lease arguments, providersNull=" << (providers == nullptr)
+                                                                   << ", outputNull=" << (local_ptr == nullptr));
+            return MXM_ERR_PARAM_INVALID;
+        }
+        MultiLeaseRequest request(*providers, size, flags);
+        const auto ret = request.Validate();
+        if (ret != MXM_OK) {
+            return ret;
+        }
+        return RackMem::GetInstance().UbsMemMallocMulti(request, local_ptr);
+    }));
+}
+
 uint32_t ubsmem_lease_free_impl(void *local_ptr)
 {
     if (local_ptr == nullptr) {
@@ -150,10 +169,12 @@ uint32_t ubsmem_lease_free_impl(void *local_ptr)
 
 SHMEM_API int ubsmem_lease_free(void *local_ptr)
 {
-    TP_TRACE_BEGIN(TP_UBSM_FREE);
-    uint32_t hr = ubsmem_lease_free_impl(local_ptr);
-    TP_TRACE_END(TP_UBSM_FREE, hr);
-    return GetErrCode(hr);
+    return GetErrCode(RunSdkOperation(__func__, [&] {
+        TP_TRACE_BEGIN(TP_UBSM_FREE);
+        const auto ret = ubsmem_lease_free_impl(local_ptr);
+        TP_TRACE_END(TP_UBSM_FREE, ret);
+        return ret;
+    }));
 }
 
 int ubsmem_lookup_cluster_statistic_impl(ubsmem_cluster_info_t *info)

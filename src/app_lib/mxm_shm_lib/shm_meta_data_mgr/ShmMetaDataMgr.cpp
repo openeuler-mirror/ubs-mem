@@ -239,7 +239,7 @@ uint32_t ShmMetaDataMgr::GetAllUsedMemoryNames(std::vector<std::string> &names)
             names.push_back(fst);
             constexpr char HEX_DIGITS[] = "0123456789abcdef";
             const auto count = snd.groupMemIds.size();
-            if (count > MAX_MULTINODE_HOST_NUM) {
+            if (count > MAX_MULTINODE_PROVIDER_NUM) {
                 DBG_LOGERROR("Invalid multi-node metadata provider count, name=" << fst << ", count=" << count);
                 names.clear();
                 return MXM_ERR_SHM_POOL_LAYOUT_CONFLICT;

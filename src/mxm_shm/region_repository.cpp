@@ -147,6 +147,9 @@ bool RegionRepository::RemoveRegionInfo(const std::string name)
 bool RegionRepository::Recovery(std::vector<RegionInfo> &regions)
 {
     std::vector<CreateRegionInput> list = RecordStore::GetInstance().ListRegionRecord();
+    if (list.empty()) {
+        return true;
+    }
 
     std::string baseNid;
     SHMRegions regionList;

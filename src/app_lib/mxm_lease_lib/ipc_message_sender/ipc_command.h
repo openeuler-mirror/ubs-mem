@@ -21,6 +21,7 @@ public:
     static uint32_t AppMallocMemoryWithLoc(std::shared_ptr<AppMallocMemoryWithLocRequest> &request,
                                            std::shared_ptr<AppMallocMemoryResponse> &response);
 
+    static uint32_t AppMallocMulti(MultiLeaseRequest &request, MultiLeaseResponse &response);
     static uint32_t AppFreeMemory(const std::string &regionName, const std::string &name,
                                   const std::vector<mem_id> &memIds);
 

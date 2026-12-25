@@ -24,6 +24,7 @@ public:
     int UbsMemMalloc(std::string &region, size_t size, PerfLevel level, uint64_t flags, void **local_ptr) const;
     int UbsMemMallocWithLoc(const ubs_mem_location_t *src_loc, size_t size, uint64_t flags, void **local_ptr) const;
 
+    uint32_t UbsMemMallocMulti(MultiLeaseRequest &request, void **localPtr);
     uint32_t UbsMemFree(void *ptr);
 
     void *MemoryIDUsedByFd(AppBorrowMetaDesc &desc, const std::vector<uint64_t> &memIds, size_t unitSize,

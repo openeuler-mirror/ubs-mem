@@ -2,10 +2,13 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  */
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <numaif.h>
 #include <mockcpp/mockcpp.hpp>
+#include <stdexcept>
 
+#include "ubs_mem.h"
 #include "RackMem.h"
 #include "ipc_command.h"
 #include "rack_mem_fd_map.h"
@@ -557,5 +560,174 @@ TEST_F(RackMemTestSuite, TestForceFreeCachedMemoryFailure)
 
     uint32_t result = RackMem::GetInstance().ForceFreeCachedMemory();
     ASSERT_EQ(result, expectedErr);
+}
+
+static constexpr size_t LEASE_CHUNK = 4ULL << 20;
+
+static ubs_mem_lease_providers_t TestLocations()
+{
+    ubs_mem_lease_providers_t providers{};
+    providers.provider_count = 2;
+    providers.providers[0] = {{1, 0, 0, 0}, LEASE_CHUNK};
+    providers.providers[1] = {{1, 1, 1, 0}, 2 * LEASE_CHUNK};
+    return providers;
+}
+
+TEST_F(RackMemTestSuite, MultiLeaseRequestCopiesOnlyActiveMembersAndExplicitSizes)
+{
+    auto providers = TestLocations();
+    providers.providers[2].size = LEASE_CHUNK;
+    const MultiLeaseRequest even(providers, 2 * LEASE_CHUNK, 0);
+    EXPECT_EQ(even.Validate(), MXM_OK);
+    EXPECT_EQ(even.MemberSize(1), LEASE_CHUNK);
+    EXPECT_EQ(even.providers.providers[1].size, 0U);
+    const MultiLeaseRequest custom(providers, 3 * LEASE_CHUNK, UBSM_FLAG_MULTINODE_CUSTOM_SIZE);
+    EXPECT_EQ(custom.Validate(), MXM_OK);
+    EXPECT_EQ(custom.MemberSize(1), 2 * LEASE_CHUNK);
+    EXPECT_EQ(custom.providers.providers[1].location.socket_id, 1U);
+    EXPECT_EQ(custom.providers.providers[2].size, 0U);
+}
+
+TEST_F(RackMemTestSuite, MultiLeaseRejectsInvalidLayoutsBeforeIPC)
+{
+    auto providers = TestLocations();
+    void *ptr = nullptr;
+    auto allocate = [&](size_t size, uint64_t flags) {
+        return ubsmem_lease_malloc_with_multi_provider(&providers, size, flags, &ptr);
+    };
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, allocate(3 * LEASE_CHUNK, 0));
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, allocate(2 * LEASE_CHUNK, UBSM_FLAG_MULTINODE_CUSTOM_SIZE));
+    EXPECT_EQ(UBSM_ERR_NOT_SUPPORTED, allocate(2 * LEASE_CHUNK, UBSM_FLAG_MALLOC_WITH_NUMA));
+    providers.providers[1].location = providers.providers[0].location;
+    providers.providers[1].location.port_id = 1;
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, allocate(2 * LEASE_CHUNK, 0));
+    providers.provider_count = MAX_LEASE_PROVIDER_NUM + 1;
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, allocate(2 * LEASE_CHUNK, 0));
+    EXPECT_EQ(nullptr, ptr);
+}
+
+static uint32_t MockLeaseParts(MultiLeaseRequest &, MultiLeaseResponse &response)
+{
+    response.members.resize(2);
+    for (size_t i = 0; i < 2; ++i) {
+        auto &part = response.members[i];
+        part.name_ = i == 0 ? "M0" : "M1";
+        part.memIds_ = {i + 1};
+        part.errCode_ = MXM_OK;
+        part.unitSize_ = 2 * LEASE_CHUNK;
+    }
+    return MXM_OK;
+}
+
+static char ReadLeaseByte(FILE *file, off_t offset)
+{
+    char value{};
+    EXPECT_EQ(1, pread(fileno(file), &value, 1, offset));
+    return value;
+}
+
+TEST_F(RackMemTestSuite, MultiLeaseMapsInOrderAndRetriesOnlyPendingMember)
+{
+    auto providers = TestLocations();
+    MOCKER(IpcCommand::AppMallocMulti).stubs().will(invoke(MockLeaseParts));
+    auto first = tmpfile();
+    auto second = tmpfile();
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    ASSERT_EQ(ftruncate(fileno(first), LEASE_CHUNK), 0);
+    ASSERT_EQ(ftruncate(fileno(second), 2 * LEASE_CHUNK), 0);
+    const int leaseFd = dup(fileno(first));
+    ASSERT_GE(leaseFd, 0);
+    MOCKER(ObmmOpenInternal).stubs().will(returnValue(leaseFd)).then(returnValue(dup(fileno(second))));
+    void *ptr = nullptr;
+    ASSERT_EQ(UBSM_OK, ubsmem_lease_malloc_with_multi_provider(&providers, 3 * LEASE_CHUNK,
+                                                               UBSM_FLAG_MULTINODE_CUSTOM_SIZE, &ptr));
+    auto data = static_cast<char *>(ptr);
+    data[LEASE_CHUNK - 1] = 'A';
+    data[LEASE_CHUNK] = 'B';
+    data[3 * LEASE_CHUNK - 1] = 'C';
+    EXPECT_EQ('A', ReadLeaseByte(first, LEASE_CHUNK - 1));
+    EXPECT_EQ('B', ReadLeaseByte(second, 0));
+    EXPECT_EQ('C', ReadLeaseByte(second, 2 * LEASE_CHUNK - 1));
+    fclose(second);
+    EXPECT_EQ(UBSM_ERR_PARAM_INVALID, ubsmem_lease_free(data + LEASE_CHUNK));
+    MOCKER(IpcCommand::AppFreeMemory).expects(once()).with(any(), eq(std::string("M0")), any()).will(returnValue(0U));
+    MOCKER(IpcCommand::AppFreeMemory)
+        .expects(exactly(3))
+        .with(any(), eq(std::string("M1")), any())
+        .will(throws(std::runtime_error("release failed")))
+        .then(returnValue(static_cast<uint32_t>(MXM_ERR_UBSE_INNER)))
+        .then(returnValue(0U));
+    EXPECT_EQ(UBSM_ERR_MEMLIB, ubsmem_lease_free(ptr));
+    AppBorrowMetaDesc meta;
+    ASSERT_EQ(0U, BorrowAppMetaMgr::GetInstance().GetMeta(ptr, meta));
+    EXPECT_TRUE(meta.GetHasUnmapped());
+    EXPECT_EQ(-1, meta.FirstFd());
+    ASSERT_EQ(-1, fcntl(leaseFd, F_GETFD));
+    ASSERT_EQ(EBADF, errno);
+    // Reuse the released number for an unrelated descriptor before retrying.
+    ASSERT_EQ(leaseFd, dup2(fileno(first), leaseFd));
+    fclose(first);
+    EXPECT_EQ(UBSM_ERR_UBSE, ubsmem_lease_free(ptr));
+    std::vector<std::string> names;
+    BorrowAppMetaMgr::GetInstance().GetAllUsedMemoryNames(names);
+    EXPECT_EQ(0, std::count(names.begin(), names.end(), "M0"));
+    EXPECT_EQ(1, std::count(names.begin(), names.end(), "M1"));
+    EXPECT_EQ(UBSM_OK, ubsmem_lease_free(ptr));
+    EXPECT_EQ(0, close(leaseFd));
+}
+
+TEST_F(RackMemTestSuite, MultiLeaseMappingFailureReleasesAllResources)
+{
+    auto providers = TestLocations();
+    MOCKER(IpcCommand::AppMallocMulti).stubs().will(invoke(MockLeaseParts));
+    MOCKER(ObmmOpenInternal).stubs().will(returnValue(-1));
+    MOCKER(IpcCommand::AppFreeMemory).expects(exactly(2)).will(returnValue(0U));
+    void *ptr = nullptr;
+    EXPECT_NE(UBSM_OK, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+}
+
+TEST_F(RackMemTestSuite, MultiLeaseMappingExceptionKeepsFailedRollbackForRetry)
+{
+    auto providers = TestLocations();
+    MOCKER(IpcCommand::AppMallocMulti).expects(once()).will(invoke(MockLeaseParts));
+    MOCKER(ObmmOpenInternal).expects(once()).will(throws(std::runtime_error("open failed")));
+    MOCKER(IpcCommand::AppFreeMemory)
+        .expects(once())
+        .with(any(), eq(std::string("M0")), any())
+        .will(throws(std::runtime_error("release failed")));
+    MOCKER(IpcCommand::AppFreeMemory).expects(once()).with(any(), eq(std::string("M1")), any()).will(returnValue(0U));
+    void *ptr = nullptr;
+    EXPECT_EQ(UBSM_ERR_MEMLIB, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+
+    // Verify the initial rollback before installing expectations for the retry.
+    mockcpp::GlobalMockObject::verify();
+    MOCKER(IpcCommand::AppFreeMemory).expects(once()).with(any(), eq(std::string("M0")), any()).will(returnValue(0U));
+    MOCKER(IpcCommand::AppMallocMulti).expects(once()).will(throws(std::bad_alloc()));
+    EXPECT_EQ(UBSM_ERR_MALLOC_FAIL, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+}
+
+TEST_F(RackMemTestSuite, MultiLeaseRetriesFailedRollbackBeforeNextAllocation)
+{
+    auto providers = TestLocations();
+    MOCKER(IpcCommand::AppMallocMulti).expects(once()).will(invoke(MockLeaseParts));
+    MOCKER(ObmmOpenInternal).expects(once()).will(returnValue(-1));
+    MOCKER(IpcCommand::AppFreeMemory).expects(once()).with(any(), eq(std::string("M0")), any()).will(returnValue(0U));
+    MOCKER(IpcCommand::AppFreeMemory)
+        .expects(once())
+        .with(any(), eq(std::string("M1")), any())
+        .will(returnValue(static_cast<uint32_t>(MXM_ERR_IPC_SYNC_CALL)));
+    void *ptr = nullptr;
+    EXPECT_NE(UBSM_OK, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));
+    EXPECT_EQ(nullptr, ptr);
+
+    mockcpp::GlobalMockObject::verify();
+    MOCKER(IpcCommand::AppFreeMemory).expects(once()).with(any(), eq(std::string("M1")), any()).will(returnValue(0U));
+    MOCKER(IpcCommand::AppMallocMulti).expects(once()).will(returnValue(static_cast<uint32_t>(MXM_ERR_UBSE_INNER)));
+    EXPECT_EQ(UBSM_ERR_UBSE, ubsmem_lease_malloc_with_multi_provider(&providers, 2 * LEASE_CHUNK, 0, &ptr));
+    EXPECT_EQ(nullptr, ptr);
 }
 } // namespace UT

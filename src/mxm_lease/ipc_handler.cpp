@@ -13,9 +13,13 @@
 #include <securec.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <atomic>
+#include <chrono>
+#include <future>
 #include "mls_manager.h"
 #include "rack_mem_functions.h"
 #include "record_store_def.h"
+#include "ubs_error.h"
 #include "ubs_mem_monitor.h"
 #include "ubse_mem_adapter.h"
 #include "ubsm_ptracer.h"
@@ -94,6 +98,13 @@ static void RollBackBorrowNewMemory(const std::string &name, bool isNuma)
     ret = mxm::UbseMemAdapter::LeaseFree(name, isNuma);
     if (ret != 0 && ret != MXM_ERR_LEASE_NOT_EXIST) {
         DBG_LOGERROR("LeaseFree failed. name=" << name);
+        // Reconcile an uncertain deletion even if the process continues running.
+        MLSMemInfo member{};
+        if (MLSManager::GetInstance().GetUsedMemByName(name, member) == MXM_OK) {
+            UBSMemMonitor::GetInstance().AddDelayRemoveRecord(
+                DelayRemovedKey{name, ONE_MINUTE_MS, true, member.appContext, false, isNuma, true});
+        }
+        return;
     }
     ret = MLSManager::GetInstance().DeleteUsedMem(name);
     if (ret != 0) {
@@ -209,11 +220,16 @@ int MxmServerMsgHandle::AppMallocMemory(const MsgBase *req, MsgBase *rsp, const 
     return 0;
 }
 
+struct LeaseAllocation {
+    std::string name;
+    bool acquired = false;
+};
+
 static int BorrowMemoryWithLender(const AppMallocMemoryWithLocRequest &request, AppMallocMemoryResponse &response,
-                                  const MxmComUdsInfo &udsInfo)
+                                  const MxmComUdsInfo &udsInfo, LeaseAllocation *member = nullptr)
 {
     ock::mxm::LeaseMallocWithLocParam param;
-    param.name = MLSManager::GetInstance().GenerateMemName(request.size_);
+    param.name = member ? member->name : MLSManager::GetInstance().GenerateMemName(request.size_);
     param.regionName = "default";
     param.size = request.size_;
     param.isNuma = request.isNuma_;
@@ -223,6 +239,10 @@ static int BorrowMemoryWithLender(const AppMallocMemoryWithLocRequest &request, 
     param.numaId = request.numaId_;
     param.portId = request.portId_;
     ock::ubsm::LeaseMallocResult result{};
+    if (member) {
+        // Copying the device IDs must not allocate between UBSE success and recording ownership.
+        result.memIds.reserve(UBS_MEM_MAX_MEMID_NUM);
+    }
 
     auto ret = MLSManager::GetInstance().PreAddUsedMem(param.name, param.size, param.appContext, param.isNuma,
                                                        MEM_DISTANCE_L0);
@@ -233,31 +253,144 @@ static int BorrowMemoryWithLender(const AppMallocMemoryWithLocRequest &request, 
     }
     TP_TRACE_BEGIN(TP_UBSM_LEASE_MALLOC_WITH_LOC);
     ret = ock::mxm::UbseMemAdapter::LeaseMallocWithLoc(param, result);
+    if (member) {
+        member->acquired = ret == MXM_OK;
+    }
     TP_TRACE_END(TP_UBSM_LEASE_MALLOC_WITH_LOC, ret);
     DBG_LOGINFO("LeaseMallocWithLoc name=" << param.name << ", numa=" << result.numaId << ", size=" << result.unitSize
                                            << ", ret=" << ret);
     if (ret != 0) {
         DBG_LOGERROR("Get exception when LeaseMallocWithLoc, name=" << param.name
                                                                     << ", ret=" << ConvertErrorToString(ret));
-        MLSManager::GetInstance().DeleteUsedMem(param.name);
+        // LeaseMallocWithLoc schedules timeout reconciliation. Preserve PRE_ADD for restart recovery.
+        if (!member || ret != UBS_ERR_TIMED_OUT) {
+            MLSManager::GetInstance().DeleteUsedMem(param.name);
+        }
         response.errCode_ = ret;
         return ret;
+    }
+    if (member && (result.slotId != param.slotId || result.unitSize == 0 || result.memIds.empty() ||
+                   result.memIds.size() != 1 + (param.size - 1) / result.unitSize)) {
+        DBG_LOGERROR("Unexpected lease result, name=" << param.name << ", requestedSlot=" << param.slotId
+                                                      << ", actualSlot=" << result.slotId
+                                                      << ", unitSize=" << result.unitSize << ", size=" << param.size
+                                                      << ", memIdCount=" << result.memIds.size());
+        return MXM_ERR_UBSE_INNER;
     }
     ret = MLSManager::GetInstance().FinishAddUsedMem(param.name, result.numaId, result.unitSize, result.slotId,
                                                      result.memIds);
     if (ret != 0) {
         DBG_LOGERROR("Add used mem failed, ret=" << ConvertErrorToString(ret) << " name=" << param.name);
         response.errCode_ = ret;
-        RollBackBorrowNewMemory(param.name, param.isNuma);
+        if (!member) {
+            RollBackBorrowNewMemory(param.name, param.isNuma);
+        }
         return ret;
     }
-    response.memIds_.assign(result.memIds.begin(), result.memIds.end());
+    response.memIds_ = std::move(result.memIds);
     response.numaId_ = result.numaId;
     response.isNuma_ = result.numaId != -1;
     response.unitSize_ = result.numaId != -1 ? request.size_ : result.unitSize;
     response.name_ = param.name;
     response.errCode_ = 0;
     return MXM_OK;
+}
+
+static int BorrowMultiLease(const MultiLeaseRequest &request, MultiLeaseResponse &response, const MxmComUdsInfo &caller)
+{
+    auto ret = request.Validate();
+    if (ret != MXM_OK) {
+        return ret;
+    }
+    uint32_t local = UINT32_MAX;
+    ret = mxm::UbseMemAdapter::EnsureGetLocalNodeId(local);
+    if (ret != MXM_OK || local == UINT32_MAX) {
+        DBG_LOGERROR("Cannot resolve local slot for aggregate lease, slotId=" << local << ", ret=" << ret);
+        return MXM_ERR_UBSE_INNER;
+    }
+    const auto count = request.providers.provider_count;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (request.providers.providers[i].location.slot_id == local) {
+            DBG_LOGERROR("Local lease provider is unsupported, index=" << i << ", slotId=" << local);
+            return MXM_ERR_UBSE_NOT_SUPPORTED;
+        }
+    }
+
+    // Persist the group and input order in each ordinary lease name, including across daemon restarts.
+    static std::atomic<uint64_t> sequence{0};
+    LeaseAllocation allocations[MAX_LEASE_PROVIDER_NUM];
+    std::vector<std::future<int>> jobs;
+    try {
+        const auto group = "M" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+                           std::to_string(sequence++) + "_";
+        for (uint32_t i = 0; i < count; ++i) {
+            allocations[i].name = group + std::to_string(i);
+        }
+        response.members.resize(count);
+        jobs.reserve(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto &loc = request.providers.providers[i].location;
+            AppMallocMemoryWithLocRequest part(request.MemberSize(i), false, loc.slot_id, loc.socket_id, loc.numa_id,
+                                               loc.port_id);
+            jobs.emplace_back(std::async(std::launch::async, [&, i, part] {
+                return BorrowMemoryWithLender(part, response.members[i], caller, &allocations[i]);
+            }));
+        }
+    } catch (const std::exception &e) {
+        DBG_LOGERROR("Starting aggregate lease failed: " << e.what());
+        ret = MXM_ERR_MALLOC_FAIL;
+    } catch (...) {
+        DBG_LOGERROR("Unknown exception starting aggregate lease, submitted=" << jobs.size());
+        ret = MXM_ERR_UBSE_INNER;
+    }
+    // Drain every submitted job before rolling back, including late successes.
+    for (size_t i = 0; i < jobs.size(); ++i) {
+        try {
+            const auto result = jobs[i].get();
+            if (result != MXM_OK) {
+                DBG_LOGERROR("Lease member failed, index=" << i << ", slotId="
+                                                           << request.providers.providers[i].location.slot_id
+                                                           << ", ret=" << result);
+                if (ret == MXM_OK) {
+                    ret = result;
+                }
+            }
+        } catch (const std::exception &e) {
+            DBG_LOGERROR("Aggregate lease member exception, index=" << i << ", reason=" << e.what());
+            ret = MXM_ERR_UBSE_INNER;
+        } catch (...) {
+            DBG_LOGERROR("Unknown aggregate lease member exception, index=" << i);
+            ret = MXM_ERR_UBSE_INNER;
+        }
+    }
+    if (ret != MXM_OK) {
+        for (const auto &member : allocations) {
+            if (member.acquired) {
+                try {
+                    RollBackBorrowNewMemory(member.name, false);
+                } catch (...) {
+                    DBG_LOGERROR("Exception rolling back aggregate lease member, name=" << member.name);
+                }
+            }
+        }
+        response.members.clear();
+    }
+    return ret;
+}
+
+int MxmServerMsgHandle::AppMallocMulti(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo)
+{
+    auto request = dynamic_cast<const MultiLeaseRequest *>(req);
+    auto response = dynamic_cast<MultiLeaseResponse *>(rsp);
+    if (request == nullptr || response == nullptr) {
+        DBG_LOGERROR("Invalid multi-provider lease request or response, pid=" << udsInfo.pid);
+        return MXM_ERR_NULLPTR;
+    }
+    response->errCode_ = BorrowMultiLease(*request, *response, udsInfo);
+    DBG_AUDITINFO("AppMallocMulti uid=" << udsInfo.uid << ", pid=" << udsInfo.pid << ", size=" << request->size
+                                        << ", count=" << request->providers.provider_count
+                                        << ", ret=" << response->errCode_);
+    return response->errCode_;
 }
 
 int MxmServerMsgHandle::AppMallocMemoryWithLoc(const MsgBase *req, MsgBase *rsp, const MxmComUdsInfo &udsInfo)

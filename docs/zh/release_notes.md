@@ -18,6 +18,8 @@
 
 ### 版本兼容性说明
 
+- 多节点共享池保留原创建接口和 `ubs_mem_providers_t` 的布局，原版应用无需重新编译。创建请求的 IPC 格式已更新，SDK 和 ubsmd 须配套升级。
+
 - 共享内存及内存借用对象名称的最大有效长度为47字节，不包括结尾NUL。多节点共享内存池的基础名称
   最大有效长度为43字节，为成员名称后缀预留四字节。
 
@@ -34,11 +36,12 @@
 
 **新增**
 
-- `ubsmem_shmem_allocate_with_multi_provider`：创建多节点共享内存池。
+- `ubsmem_shmem_allocate_with_multi_provider`：使用统一的 Socket ID 创建多节点共享内存池。
+- `ubsmem_shmem_allocate_with_multi_provider_v2`：使用 `ubs_mem_providers_v2_t` 为各成员指定 Socket，可限定允许映射的节点范围。
 - `ubsmem_shmem_deallocate_with_multi_provider`：删除多节点共享内存池。
 - `ubsmem_shmem_map_with_multi_provider`：按照提供节点顺序连续映射共享内存池。
 - `ubsmem_shmem_map_interleaved`：按照指定交织粒度映射共享内存池。
-- `UBSM_FLAG_MULTINODE_CUSTOM_SIZE`：使用`ubs_mem_providers_t.host_sizes`指定各提供节点的容量。
+- `UBSM_FLAG_MULTINODE_CUSTOM_SIZE`：V1 使用 `host_sizes[i]`，V2 使用 `providers[i].size` 指定各成员容量。
 - `UBSM_ERR_SHM_POOL_INCOMPLETE`（6026）：共享内存池所需成员缺失。
 - `UBSM_ERR_SHM_POOL_LAYOUT_CONFLICT`（6027）：共享内存池成员布局或映射元数据不一致。
 

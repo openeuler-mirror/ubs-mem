@@ -324,7 +324,8 @@ TEST_F(MxmMessageTest, TestSerializeMultiNodeShmRequestSuccess)
 
 TEST_F(MxmMessageTest, TestMultiNodeMessagesRejectTruncatedPayloads)
 {
-    MultiNodeShmCreateRequest create{"pool", 8UL * 1024 * 1024, 0600, 0, 0, {"node1", "node2"}, {}};
+    MultiNodeShmCreateRequest create{"pool", 8UL * 1024 * 1024, 0600, 0, {0, 1}, {"node1", "node2"}, {}};
+    create.regionHosts_ = {"node1", "node2"};
     MultiNodeShmDeleteRequest remove{"pool"};
     MultiNodeShmMapRequest map{"pool", 8UL * 1024 * 1024, 1};
     MultiNodeShmUnmapRequest unmap{"pool"};
@@ -342,20 +343,52 @@ TEST_F(MxmMessageTest, TestMultiNodeMessagesRejectTruncatedPayloads)
     }
 }
 
+TEST_F(MxmMessageTest, MultiNodeCreateRejectsLegacyPayloadWithoutRegion)
+{
+    MultiNodeShmCreateRequest request{"pool", 8UL << 20, 0600, 0, {0, 1}, {"node1", "node1"}, {}};
+    NetMsgPacker legacy;
+    legacy.Serialize(request.msgVer);
+    legacy.Serialize(request.opCode);
+    legacy.Serialize(request.destRankId);
+    legacy.Serialize(request.name_);
+    legacy.Serialize(request.size_);
+    legacy.Serialize(request.mode_);
+    legacy.Serialize(request.flags_);
+    legacy.Serialize(request.socketIds_);
+    legacy.Serialize(request.hostNames_);
+    legacy.Serialize(request.hostSizes_);
+    NetMsgUnpacker unpacker(legacy.String());
+    EXPECT_NE(request.Deserialize(unpacker), UBSM_OK);
+    EXPECT_FALSE(unpacker.IsValid());
+}
+
+TEST_F(MxmMessageTest, MultiNodeCreateRejectsTrailingBytesBeforeDispatch)
+{
+    MultiNodeShmCreateRequest request{"pool", 8UL << 20, 0600, 0, {0, 1}, {"node1", "node1"}, {}, {"node1"}};
+    NetMsgPacker packer;
+    ASSERT_EQ(request.Serialize(packer), UBSM_OK);
+    NetMsgUnpacker unpacker(packer.String() + "x");
+    MultiNodeShmCreateRequest decoded;
+    EXPECT_NE(decoded.Deserialize(unpacker), UBSM_OK);
+    EXPECT_FALSE(unpacker.IsValid());
+}
+
 TEST_F(MxmMessageTest, TestSerializeMultiNodeShmRequestWithValuesSuccess)
 {
-    MultiNodeShmCreateRequest createRequest("pool", 12UL * 1024 * 1024, 0600, UBSM_FLAG_MULTINODE_CUSTOM_SIZE, 2,
+    MultiNodeShmCreateRequest createRequest("pool", 12UL * 1024 * 1024, 0600, UBSM_FLAG_MULTINODE_CUSTOM_SIZE, {0, 1},
                                             {"host1", "host2"}, {4UL * 1024 * 1024, 8UL * 1024 * 1024});
+    createRequest.regionHosts_ = {"host1", "host2", "reader"};
     NetMsgPacker createPacker;
     EXPECT_EQ(createRequest.Serialize(createPacker), UBSM_OK);
     NetMsgUnpacker createUnpacker(createPacker.String());
     MultiNodeShmCreateRequest unpackedCreateRequest;
     EXPECT_EQ(unpackedCreateRequest.Deserialize(createUnpacker), UBSM_OK);
+    EXPECT_EQ(unpackedCreateRequest.regionHosts_, createRequest.regionHosts_);
     EXPECT_EQ(unpackedCreateRequest.name_, "pool");
     EXPECT_EQ(unpackedCreateRequest.size_, 12UL * 1024 * 1024);
     EXPECT_EQ(unpackedCreateRequest.mode_, 0600);
     EXPECT_EQ(unpackedCreateRequest.flags_, UBSM_FLAG_MULTINODE_CUSTOM_SIZE);
-    EXPECT_EQ(unpackedCreateRequest.socketId_, 2);
+    EXPECT_EQ(unpackedCreateRequest.socketIds_, (std::vector<uint32_t>{0, 1}));
     EXPECT_EQ(unpackedCreateRequest.hostNames_, (std::vector<std::string>{"host1", "host2"}));
     EXPECT_EQ(unpackedCreateRequest.hostSizes_, (std::vector<uint64_t>{4UL * 1024 * 1024, 8UL * 1024 * 1024}));
 
