@@ -546,7 +546,7 @@ int32_t OckDaemon::InitRpcTlsConfig()
 HRESULT OckDaemon::CheckUbseStatus()
 {
     int ret = HOK;
-    size_t retryInterval = 1;
+    size_t retryInterval = 2;
     SHMRegions regionList;
     do {
         ret = ock::mxm::UbseMemAdapter::LookupRegionList(regionList);
